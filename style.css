@@ -1,0 +1,104 @@
+:root {
+  --bg: #F6E7C8;
+  --ink: #2B2620;
+  --sub: #6E6455;
+  --card: #FFFBF2;
+  --line: #E2D3B2;
+  --main: #2E6E8E;      /* 川の青：主要ボタン */
+  --main-ink: #FFFFFF;
+  --accent: #E0762F;    /* 夕焼け：強調 */
+  --good: #3E8E5A;
+  --r: 14px;
+  --gap: 12px;
+  --font: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: var(--font); -webkit-tap-highlight-color: transparent; }
+body { overflow: hidden; }
+#app { height: 100dvh; display: flex; flex-direction: column; max-width: 1100px; margin: 0 auto; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+
+/* ---- タイトル・結果 ---- */
+.scroll { flex: 1; overflow-y: auto; padding: 24px 18px 32px; }
+.center { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; }
+h1 { margin: 4px 0 0; font-size: clamp(28px, 7vw, 44px); line-height: 1.2; letter-spacing: .02em; }
+h1 small { display: block; font-size: .42em; color: var(--sub); letter-spacing: .1em; margin-bottom: 6px; }
+.lead { margin: 0; color: var(--sub); line-height: 1.8; max-width: 30em; }
+.hero { width: min(100%, 520px); border-radius: var(--r); display: block; }
+.howto { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 18px; text-align: left; width: min(100%, 520px); }
+.howto h2 { margin: 0 0 6px; font-size: 15px; }
+.howto ol { margin: 0; padding-left: 1.3em; line-height: 1.9; font-size: 15px; }
+.btn { min-height: 52px; padding: 0 28px; border-radius: 999px; font-size: 17px; font-weight: 700; }
+.btn.main { background: var(--main); color: var(--main-ink); }
+.btn.sub { background: transparent; color: var(--sub); border: 1px solid var(--line); min-height: 44px; font-size: 15px; font-weight: 500; }
+.btn.wide { width: min(100%, 360px); }
+.best { color: var(--sub); font-size: 14px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+/* ---- ゲーム画面 ---- */
+.hud { display: flex; align-items: center; gap: 6px; padding: 8px 10px; font-size: 13px; flex: 0 0 auto; }
+.hud .chip { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 9px; white-space: nowrap; }
+.hud .chip b { font-size: 16px; }
+.hud .sp { flex: 1; }
+.hud .icon { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; background: var(--card); border: 1px solid var(--line); font-size: 18px; }
+.stage { position: relative; flex: 1 1 auto; min-height: 220px; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.bubble { position: absolute; left: 10px; top: 10px; max-width: min(78%, 420px); background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 8px 12px; font-size: 14px; line-height: 1.6; box-shadow: 0 2px 0 rgba(0,0,0,.06); pointer-events: none; transition: opacity .2s; }
+.bubble { display: flex; gap: 8px; align-items: center; }
+.gface { flex: 0 0 auto; width: 44px; height: 50px; display: inline-block; }
+.gface svg { width: 100%; height: 100%; display: block; }
+.bubble .who { font-weight: 700; color: var(--accent); margin-right: 6px; }
+.bubble.hide { opacity: 0; }
+.big { position: absolute; left: 0; right: 0; top: 34%; text-align: center; font-size: clamp(34px, 9vw, 64px); font-weight: 800; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.35), 0 0 18px rgba(0,0,0,.25); pointer-events: none; transition: opacity .25s, transform .25s; }
+.big.hide { opacity: 0; transform: scale(.8); }
+
+.panel { flex: 0 0 auto; background: var(--card); border-top: 1px solid var(--line); padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); min-height: 150px; }
+.panel .msg { margin: 0 0 10px; font-size: 15px; line-height: 1.6; text-align: center; }
+.stones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 620px; margin: 0 auto; }
+.stone { background: #fff; border: 2px solid var(--line); border-radius: var(--r); padding: 8px 6px 10px; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 108px; }
+.stone:active { transform: scale(.97); }
+.stone svg { width: 72px; height: 44px; }
+.stone .nm { font-weight: 700; font-size: 14px; }
+.stone .ht { font-size: 12px; color: var(--sub); line-height: 1.4; }
+.stone.heart { border-color: #E9A1A8; }
+.res { text-align: center; }
+.res .n { font-size: 30px; font-weight: 800; }
+.res .n small { font-size: 16px; color: var(--sub); font-weight: 500; margin-left: 6px; }
+.res .tag { display: inline-block; background: var(--accent); color: #fff; font-size: 13px; border-radius: 999px; padding: 2px 10px; margin: 2px 0 8px; }
+.res .tag.none { display: none; }
+
+/* ---- 結果 ---- */
+.score { font-size: 56px; font-weight: 800; line-height: 1; }
+.score small { font-size: 20px; color: var(--sub); }
+.rank { font-size: 24px; font-weight: 800; color: var(--accent); }
+.log { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; width: min(100%, 460px); text-align: left; font-size: 14px; line-height: 1.8; }
+.log .l { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--line); }
+.log .l:last-child { border-bottom: 0; }
+.log .l span:last-child { color: var(--sub); }
+.gen { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; width: min(100%, 460px); text-align: left; line-height: 1.7; }
+.gen b { color: var(--accent); }
+
+@media (min-width: 768px) {
+  .panel { min-height: 160px; }
+  .stone svg { width: 90px; height: 52px; }
+  .hud { font-size: 15px; padding: 10px 16px; }
+}
+
+.hero-wrap { position: relative; width: min(100%, 520px); }
+.hero-wrap .hero { width: 100%; }
+.hero-gen { position: absolute; left: 1%; bottom: 4%; height: 62%; }
+.hero-sora { position: absolute; left: 19%; bottom: 6%; height: 64%; }
+.count { position: absolute; left: 0; right: 0; top: 88px; text-align: center; font-size: clamp(30px, 8vw, 56px); font-weight: 800; color: #FFF6D6; text-shadow: 0 2px 0 rgba(0,0,0,.45), 0 0 16px rgba(255,200,80,.6); pointer-events: none; font-variant-numeric: tabular-nums; }
+.count.hide { display: none; }
+.res .angle { font-size: 13px; color: var(--sub); margin: 2px 0 4px; }
+.res .tag.fan { background: var(--good); margin-left: 6px; }
+.moonpic { width: min(100%, 320px); border-radius: var(--r); }
+.gen { display: flex; gap: 10px; align-items: flex-start; }
+
+.stone.legend { border-color: #E0B23A; background: #FFF8E1; box-shadow: 0 0 0 3px rgba(242,193,78,.35); }
+.adrow { margin-top: 10px; }
+.adnote { margin: 6px 0 0; text-align: center; font-size: 12px; color: var(--sub); }
+.fake { position: fixed; inset: 0; z-index: 50; background: rgba(20,20,30,.92); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; font-size: 16px; }
+.fake button { min-height: 44px; padding: 0 20px; border-radius: 999px; background: #fff; color: #2B2620; }
+.stone.funny { border-color: #C9B48A; background: #FFFCF3; }
+.plink { display: inline-block; margin-top: 10px; padding: 10px 4px; font-size: 13px; color: var(--sub); }
