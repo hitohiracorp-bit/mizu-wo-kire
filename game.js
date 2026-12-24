@@ -42,9 +42,17 @@
     ichien: { n: '1円玉みたいな石', ht: 'かるい。風に弱い', crit: 32, e: .9, k: .95, minV: 2, w: .4, windx: 4, col: '#C4C6C8',
               say: ['かるい石は風に持っていかれる。1円を笑う者は、1円に泣く。', '風の日に投げるもんじゃない。1円玉と同じじゃ。'] },
   };
+  // 精神統一しきって（9割以上）強く投げると、石によっては姿が変わる
+  const FORM = { round: 'fire', big: 'fire', tri: 'fire', onigiri: 'fire', ishi: 'fire', flat: 'arrow', thin: 'arrow', nihon: 'arrow', sumaho: 'arrow' };
+  const ZATSU = ['晩ごはん、なにかな', '宿題やったっけ', 'ゲンさんの鼻毛……', 'チャイムまだかな', 'かゆい', 'さっきのカモ……', 'おなかすいた', '明日、体育だ'];
   const FUNNY = ['nihon', 'onigiri', 'ishi', 'sumaho', 'sannen', 'suberanai', 'ichien'];
 
   const LINES = {
+    form: {
+      fire: ['石が……燃えとる！？', '火の玉じゃ！ 川で火の玉を投げるな！', '気合いで石が燃えた。わし、40年で初めて見た。'],
+      arrow: ['矢になった！？', 'アローじゃ！ 弓もないのに！', '気合いが細く、まっすぐになっとる。'],
+    },
+    fireOut: '……消えた。ただの石にもどった。',
     open: 'わしはゲンさん。この川原で40年、水を切っとる。5時のチャイムが鳴るまで、付きおうてやる。',
     sink: ['ドボンじゃな。', '石が泣いとる。', '今のは「投げた」じゃなくて「落とした」じゃ。'],
     sinkHigh: ['角度がつきすぎじゃ。水面をなでるように、低く。', '上に投げてどうする。石は鳥じゃない。'],
@@ -109,6 +117,10 @@
   }
   const SFX = {
     tap: () => tone(660, .05, 'triangle', .05),
+    fire: () => { tone(110, .6, 'sawtooth', .05, 0, 2.2); tone(220, .4, 'square', .03, .05, 1.8); },
+    arrow: () => { tone(2400, .22, 'sine', .05, 0, .25); tone(1800, .1, 'triangle', .03, .04, .5); },
+    jyu: () => { tone(3000, .25, 'sawtooth', .02, 0, .3); },
+    zatsu: () => tone(300, .15, 'triangle', .04, 0, .6),
     swish: () => tone(900, .18, 'sine', .04, 0, .4),
     skip: n => tone(520 + Math.min(n, 20) * 35, .07, 'triangle', .07, 0, 1.4),
     sink: () => { tone(300, .25, 'sine', .08, 0, .3); tone(160, .3, 'sine', .06, .05, .5); },
@@ -123,16 +135,18 @@
   };
 
   // ---- 物理（描画なしでも回せる）----
-  function launch(key, elevDeg, power, wind) {
+  function launch(key, elevDeg, power, wind, focus = 0) {
     const st = STONES[key];
-    const sp = st.big ? 3 + 6 * power : T.v0 + T.vp * power;
-    // 力みすぎ（9割をこえる）と手もとがぶれる。意志の強い石はぶれない、風も効かない
-    const jit = st.nowind ? 0 : 2 + Math.max(0, power - .88) * 90;
-    wind = st.nowind ? 0 : wind * (st.windx || 1);
+    const form = focus >= .9 && power >= .7 ? FORM[key] || null : null;
+    const sp = (st.big ? 3 + 6 * power : T.v0 + T.vp * power) * (form === 'fire' ? 1.06 : 1);
+    // 力みすぎ（9割をこえる）と手もとがぶれる。精神統一していると力んでもぶれにくい（ふだんの小さなぶれは消えない）
+    // 意志の強い石はぶれない、風も効かない。矢はまっすぐ飛ぶ
+    const jit = st.nowind ? 0 : form === 'arrow' ? .6 : 2 + Math.max(0, power - .88) * 90 * (1 - .8 * focus);
+    wind = st.nowind || form === 'arrow' ? 0 : wind * (st.windx || 1);
     const a = rad(elevDeg + (Math.random() - .5) * jit);
     return {
       key, st, x: HAND.x, y: HAND.y, vx: sp * Math.cos(a), vy: sp * Math.sin(a), wind,
-      skips: 0, done: false, result: '', spin: 0, t: 0, elev: elevDeg, power,
+      skips: 0, done: false, result: '', spin: 0, t: 0, elev: elevDeg, power, focus, form, flame: form === 'fire' ? 1 : 0,
       koiAt: Math.random() < .06 ? 2 + Math.floor(Math.random() * 4) : 0,
       duck: null, ev: [], trail: [], tk: 0,
     };
@@ -183,8 +197,8 @@
     F.done = true; F.result = F.st.big ? 'big' : 'sink'; F.why = why; F.y = 0;
     F.ev.push({ k: 'sink', x: F.x, big: !!F.st.big });
   }
-  function simulate(key, elevDeg, power, wind = 0) {
-    const F = launch(key, elevDeg, power, wind); F.koiAt = 0;
+  function simulate(key, elevDeg, power, wind = 0, focus = 0) {
+    const F = launch(key, elevDeg, power, wind, focus); F.koiAt = 0;
     for (let i = 0; i < 6000 && !F.done; i++) step(F, 1 / 240);
     return { skips: F.skips, dist: +F.x.toFixed(1), result: F.result, th0: F.th0, q0: F.q0, miss: F.miss };
   }
@@ -192,6 +206,7 @@
   // ---- ゲームの状態 ----
   let S = null;        // 1回の勝負
   let mode = 'title';  // title / pick / aim / fly / result / end
+  let steam = [];
   let F = null, aim = null, cam = { x: -4.6 }, fx = [], ripples = [], hold = null, L = null;
   let pose = { me: 'idle', meT: 0, gen: 'sit', hat: null };
   let raf = 0, last = 0, cv = null, ctx = null, W = 0, H = 0, DPR = 1;
@@ -233,6 +248,7 @@
             <li>足もとの石を3つの中から1つ拾う</li>
             <li>画面を<b>左下へ引いて、はなす</b>（パチンコの要領）</li>
             <li>コツは「低く、速く」。投げられるのは10回</li>
+            <li>引いたまま指を止めると<b>精神統一</b>がたまる。たまりきって強く投げると、石によっては……</li>
             <li>空に向かって投げると、たまに何かに当たる</li>
             <li>何十年に一度の「せんべい石」を、ある角度でぴったり水に入れると……何かが起きる、らしい</li>
           </ol>
@@ -389,7 +405,7 @@
   function aimPanel() {
     const first = S.n === 0;
     document.getElementById('panel').innerHTML = `
-      <p class="msg"><b>${STONES[S.cur].n}</b>を持った。<br>${first ? '画面のどこかを押したまま<b>左下へ引いて、はなす</b>。<br>引く向きで角度、長さで力が決まる。' : '左下へ引いて、はなす。低く、速く。'}</p>
+      <p class="msg"><b>${STONES[S.cur].n}</b>を持った。<br>${first ? '画面のどこかを押したまま<b>左下へ引いて、はなす</b>。<br>引く向きで角度、長さで力が決まる。<br>引いたまま止めると<b>精神統一</b>がたまる。' : '左下へ引いて、はなす。止まると精神統一。'}</p>
       <div class="row"><button class="btn sub" id="back">石を選びなおす</button></div>`;
     document.getElementById('back').onclick = () => { SFX.tap(); aim = null; showPick(); };
   }
@@ -399,12 +415,13 @@
   function down(e) {
     if (mode !== 'aim') return;
     cv.setPointerCapture(e.pointerId);
-    hold = pt(e); aim = { elev: 0, power: 0 };
+    hold = pt(e); aim = { elev: 0, power: 0, focus: 0, mv: 0, still: 0, zt: '', zu: 0, last: hold };
   }
   function move(e) {
     if (!hold || mode !== 'aim') return;
     const p = pt(e), dx = hold.x - p.x, dy = p.y - hold.y;
     const len = Math.hypot(dx, dy);
+    aim.mv += Math.hypot(p.x - aim.last.x, p.y - aim.last.y); aim.last = p;
     aim.power = clamp(len / (Math.min(W, H) * .5), 0, 1);
     aim.elev = clamp(deg(Math.atan2(dy, Math.max(dx, 1))), -15, 80);
   }
@@ -415,8 +432,12 @@
     throwIt();
   }
   function throwIt() {
-    F = launch(S.cur, aim.elev, aim.power, S.wind);
+    F = launch(S.cur, aim.elev, aim.power, S.wind, aim.focus || 0);
     F.duck = S.duck; F.sky = skyTarget(F);
+    if (F.form) { // 火の玉・矢になった
+      F.form === 'fire' ? SFX.fire() : SFX.arrow();
+      setTimeout(() => { bigText(F.form === 'fire' ? '火の玉！' : 'アロー！', 1000); say(pick(LINES.form[F.form]), 'shock'); pose.gen = 'lean'; }, 60);
+    }
     aim = null; mode = 'fly'; SFX.swish();
     document.getElementById('panel').innerHTML = `<p class="msg">……</p>`;
     document.getElementById('bub').classList.add('hide');
@@ -433,6 +454,7 @@
     else if (F.skips === 0) {
       line = F.elev > 20 ? pick(LINES.sinkHigh) : F.power < .45 ? pick(LINES.sinkWeak) : pick(LINES.sink);
     } else line = F.skips <= 3 ? pick(LINES.low) : F.skips <= 8 ? pick(LINES.mid) : F.skips <= 14 ? pick(LINES.high) : pick(LINES.top);
+    if (F.form && F.result !== 'legend') tag = (tag ? tag + '・' : '') + (F.form === 'fire' ? '火の玉' : 'アロー');
     if (st.heart) { S.heart = 'thrown'; line = pick(LINES.heartThrow); }
     if (st.say && F.result !== 'hit') line = pick(st.say) + (F.skips >= 9 ? ' ' + line : '');
     if (S.duck && S.duck.dived && F.result !== 'bank' && F.skips < 15) line = LINES.duck + ' ' + line;
@@ -509,10 +531,12 @@
       }
       else if (F.done) setTimeout(() => { if (mode === 'fly') finish(); }, F.result === 'bank' ? 1100 : 750);
     }
+    if (aim && hold && mode === 'aim') focusTick(dt);
     if (S.duck && S.duck.dived) S.duck.dt += dt;
     if (F && F.sky && F.sky.hitT) F.sky.u = (F.sky.u || 0) + dt;
     if (pose.hat) { const h = pose.hat; h.vy -= G * dt * .5; h.x += h.vx * dt; h.y += h.vy * dt; h.r += dt * 6; if (h.y < .3) { h.y = .3; h.vx = 0; h.vy = 0; h.r = 0; } }
     ripples = ripples.filter(r => (r.t += dt) < 2.4);
+    steam = steam.filter(q => (q.t += dt) < 1.4);
     fx = fx.filter(p => { p.t += dt; p.vy -= G * dt; p.x += p.vx * dt; p.y += p.vy * dt; return p.y > -0.1 && p.t < 2; });
     // カメラ
     const viewM = W / scale();
@@ -521,9 +545,24 @@
     draw(now / 1000);
     raf = requestAnimationFrame(loop);
   }
+  // 精神統一：押したまま指を止めているとたまる。動かすと乱れる。満タンが続くと雑念がわく
+  function focusTick(dt) {
+    const a = aim, m = a.mv; a.mv = 0;
+    a.focus = clamp(a.focus + dt / 1.3 - m / (Math.min(W, H) * .22), 0, 1);
+    if (a.zu > 0) a.zu -= dt;
+    if (a.focus >= .99) a.still += dt; else a.still = Math.max(0, a.still - dt);
+    if (a.still > 1.1 && Math.random() < dt / 1.6) { // 雑念
+      a.focus -= .6; a.still = 0; a.zt = pick(ZATSU); a.zu = 1.3; SFX.zatsu();
+    }
+  }
   function onEvent(ev) {
     if (ev.k === 'skip') {
       ripples.push({ x: ev.x, t: 0 }); SFX.skip(ev.n); if (ev.n >= 5) bigText(`${ev.n}段`);
+      if (F && F.flame > 0) { // 火の玉は、はねるたびにジュッと小さくなる
+        F.flame = Math.max(0, F.flame - .34); SFX.jyu(); for (let i = 0; i < 6; i++) steam.push({ x: ev.x + (Math.random() - .5) * .6, t: -i * .05, r: Math.random() });
+        if (ev.n === 1 && ev.n < 5) bigText('ジュッ', 500);
+        if (F.flame === 0) setTimeout(() => say(LINES.fireOut, 'look'), 200);
+      }
       // 途中の見せ場：ゲンさんがだんだん立ち上がる
       if (ev.n === 8) { pose.gen = 'lean'; say(LINES.m8, 'look'); }
       if (ev.n === 12) { pose.gen = 'stand'; say(LINES.m12, 'look'); pose.me = 'cheer'; }
@@ -537,6 +576,7 @@
       for (let i = 0; i < n; i++) fx.push({ x: ev.x, y: 0, vx: (Math.random() - .5) * p, vy: Math.random() * p * 1.4, t: 0 });
       ev.big ? SFX.big() : SFX.sink();
       if (ev.big) bigText('ドッボーン');
+      if (F && F.flame > 0) { SFX.jyu(); for (let i = 0; i < 12; i++) steam.push({ x: ev.x + (Math.random() - .5) * .9, t: -i * .04, r: Math.random() }); if (!ev.big) bigText('ジュワッ', 700); F.flame = 0; }
     }
     if (ev.k === 'bank') { SFX.bank(); bigText('向こう岸！'); }
     if (ev.k === 'koi') { SFX.sink(); bigText('鯉！'); ripples.push({ x: ev.x, t: 0, big: true }); }
@@ -775,17 +815,24 @@
     if (F) { ctx.fillStyle = F.awake ? 'rgba(255,230,140,.9)' : 'rgba(255,255,255,.55)'; for (const q of F.trail) { ctx.beginPath(); ctx.arc(X(q[0]), Y(q[1]), 1.6, 0, 7); ctx.fill(); } }
     // 石
     if (F && !(F.done && (F.result === 'sink' || F.result === 'big' || F.result === 'koi' || F.result === 'hit'))) {
-      ctx.save(); ctx.translate(X(F.x), Y(Math.max(F.y, 0))); ctx.rotate(Math.sin(F.spin) * .15);
+      if (F.flame > 0) drawFire(X, Y, s, time);
+      ctx.save(); ctx.translate(X(F.x), Y(Math.max(F.y, 0)));
+      if (F.form === 'arrow') { drawArrow(Math.max(s * .13, 8), -Math.atan2(F.vy, F.vx)); ctx.restore(); }
+      else {
+      ctx.rotate(Math.sin(F.spin) * .15);
       if (F.awake) { const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 26); g.addColorStop(0, 'rgba(255,250,210,.95)'); g.addColorStop(1, 'rgba(255,220,120,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 26, 0, 7); ctx.fill(); }
       ctx.fillStyle = F.st.heart ? '#C9A9A6' : F.st.col || '#7D786E';
       const big = F.st.big ? 2.2 : 1, round = F.key === 'round' ? 1.8 : 1;
       const rx = Math.max(s * .1, 7) * big;
       ctx.beginPath(); ctx.ellipse(0, 0, rx, rx * .38 * round, 0, 0, 7); ctx.fill();
       ctx.restore();
+      }
     } else if (mode === 'aim' || mode === 'pick' || mode === 'heart') {
       if (S && S.cur && mode === 'aim') { const rx = Math.max(s * .1, 7) * (STONES[S.cur].big ? 2.2 : 1); ctx.fillStyle = S.cur === 'heart' ? '#C9A9A6' : STONES[S.cur].col || '#7D786E'; ctx.beginPath(); ctx.ellipse(tip[0], tip[1], rx, rx * .4, 0, 0, 7); ctx.fill(); }
     }
     drawSky(X, Y, s, wy, time);
+    for (const q of steam) { if (q.t < 0) continue; const k = q.t / 1.4; ctx.fillStyle = `rgba(255,255,255,${.7 * (1 - k)})`; ctx.beginPath(); ctx.arc(X(q.x) + Math.sin(q.t * 5 + q.r * 6) * 6, wy - 6 - q.t * 60, 5 + q.t * 14, 0, 7); ctx.fill(); }
+    if (aim && mode === 'aim' && hold) drawFocus(aim, time);
     // 照準（引いている間）
     if (aim && mode === 'aim' && aim.power > 0) {
       const hx = X(HAND.x), hy = Y(HAND.y), L = 30 + aim.power * Math.min(W, H) * .35, a = rad(aim.elev);
@@ -796,6 +843,56 @@
       ctx.font = '700 14px sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 3;
       const tx = `角度 ${Math.round(aim.elev)}°  力 ${Math.round(aim.power * 100)}%`;
       ctx.strokeText(tx, 12, H - 14); ctx.fillText(tx, 12, H - 14);
+    }
+  }
+  // 火の玉：石のうしろに炎の尾
+  function drawFire(X, Y, s, time) {
+    const fl = F.flame, n = F.trail.length, r0 = Math.max(s * .12, 8) * (.5 + fl * .7);
+    for (let i = 0; i < Math.min(n, 12); i++) {
+      const q = F.trail[n - 1 - i], k = i / 12;
+      ctx.fillStyle = `rgba(${255},${Math.round(200 - k * 150)},${Math.round(60 - k * 60)},${(.75 - k * .6) * fl})`;
+      ctx.beginPath(); ctx.arc(X(q[0]) + Math.sin(time * 30 + i) * 2, Y(q[1]) - Math.cos(time * 25 + i) * 2, r0 * (1 - k * .7), 0, 7); ctx.fill();
+    }
+    const g = ctx.createRadialGradient(X(F.x), Y(Math.max(F.y, 0)), 2, X(F.x), Y(Math.max(F.y, 0)), r0 * 1.8);
+    g.addColorStop(0, `rgba(255,245,180,${.95 * fl})`); g.addColorStop(.5, `rgba(255,140,40,${.7 * fl})`); g.addColorStop(1, 'rgba(255,80,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X(F.x), Y(Math.max(F.y, 0)), r0 * 1.8, 0, 7); ctx.fill();
+  }
+  // 矢：飛ぶ向きにそろえて描く（先が石）
+  function drawArrow(r, a) {
+    ctx.rotate(a);
+    const L = r * 4.2;
+    ctx.strokeStyle = '#7A5A3A'; ctx.lineWidth = Math.max(2, r * .28); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(0, 0); ctx.stroke();
+    ctx.fillStyle = F.st.col || '#7D786E'; ctx.beginPath(); ctx.moveTo(r * 1.4, 0); ctx.lineTo(-r * .3, -r * .75); ctx.lineTo(-r * .1, 0); ctx.lineTo(-r * .3, r * .75); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#E9E2D2';
+    for (const sgn of [-1, 1]) { ctx.beginPath(); ctx.moveTo(-L + r * .2, 0); ctx.lineTo(-L - r * .5, sgn * r * .8); ctx.lineTo(-L + r * 1.2, sgn * r * .7); ctx.lineTo(-L + r * 1.4, 0); ctx.fill(); }
+    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.5; // 風を切る線
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-L - r * (1.2 + i * .6), (i - 1) * r * .7); ctx.lineTo(-L - r * (2.6 + i * .6), (i - 1) * r * .7); ctx.stroke(); }
+  }
+  // 精神統一メーター：引いている間、画面の左下に「力」と並べて出す。たまると周りが暗くなる
+  function drawFocus(a, time) {
+    const f = a.focus, full = f >= .9;
+    if (f > .3) { // 周りが静かになる
+      const g = ctx.createRadialGradient(W * .3, H * .5, Math.min(W, H) * .25, W * .3, H * .5, Math.max(W, H) * .8);
+      g.addColorStop(0, 'rgba(20,16,40,0)'); g.addColorStop(1, `rgba(20,16,40,${(f - .3) * .5})`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+    const x0 = 12, bw = Math.min(150, W * .36), lw = 64, y1 = H - 60, y2 = H - 40, bh = 10;
+    ctx.font = '700 12px sans-serif'; ctx.textAlign = 'left'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.45)';
+    const bar = (y, v, label, col, glow) => {
+      ctx.fillStyle = '#fff'; ctx.strokeText(label, x0, y + bh - 1); ctx.fillText(label, x0, y + bh - 1);
+      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x0 + lw, y, bw, bh);
+      if (glow) { ctx.shadowColor = '#FFE38A'; ctx.shadowBlur = 10 + Math.sin(time * 8) * 4; }
+      ctx.fillStyle = col; ctx.fillRect(x0 + lw, y, bw * v, bh); ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1; ctx.strokeRect(x0 + lw + .5, y + .5, bw - 1, bh - 1); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.45)';
+    };
+    bar(y1, a.power, '力', mix('#2E6E8E', '#E0762F', a.power), false);
+    bar(y2, f, '精神統一', full ? '#F2C14E' : '#8C7BC4', full);
+    ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.fillRect(x0 + lw + bw * .9, y2 - 2, 1.5, bh + 4); // 9割の目じるし
+    if (full) { ctx.font = '700 13px sans-serif'; ctx.fillStyle = '#FFE38A'; ctx.strokeText('無心', x0 + lw + bw + 8, y2 + bh); ctx.fillText('無心', x0 + lw + bw + 8, y2 + bh); }
+    if (a.zu > 0 && a.zt) { // 雑念
+      ctx.globalAlpha = Math.min(1, a.zu * 2); ctx.font = '700 14px sans-serif'; ctx.fillStyle = '#fff';
+      const tx = '雑念：' + a.zt; ctx.strokeText(tx, x0, y1 - 14); ctx.fillText(tx, x0, y1 - 14); ctx.globalAlpha = 1;
     }
   }
   function mix(a, b, t) {
@@ -859,7 +956,10 @@
     throwSky: (elev, power, k) => { aim = { elev, power }; throwIt(); if (k && F.vy > 0) { const ta = F.vy / G; F.sky = { k, ta, ax: F.x + F.vx * ta, h: F.y + F.vy * F.vy / (2 * G), spd: { duck: 2.2, plane: 5, rocket: 0 }[k === 'gulp' ? 'duck' : k], hitT: 0, gulp: k === 'gulp' }; if (k === 'gulp') F.sky.k = 'duck'; } },
     state: () => ({ mode, S, F: F && { x: F.x, y: F.y, skips: F.skips, done: F.done, result: F.result, u: F.sky && F.sky.u } }),
     pickStone: i => take(i),
-    throwAt: (elev, power) => { if (mode !== 'aim') return false; aim = { elev, power }; throwIt(); return true; },
+    throwAt: (elev, power, focus = 0) => { if (mode !== 'aim') return false; aim = { elev, power, focus }; throwIt(); return true; },
+    holdAim: (elev, power) => { if (mode !== 'aim') return false; hold = { x: 0, y: 0 }; aim = { elev, power, focus: 0, mv: 0, still: 0, zt: '', zu: 0, last: hold }; return true; },
+    release: () => up(),
+    aimState: () => aim && { focus: aim.focus, zt: aim.zt },
     next: () => document.getElementById('nx') && document.getElementById('nx').click(),
     legend: () => L && { i: L.i, c: L.c, t: L.t },
     jump: (i, u = .5) => { if (L) { L.i = i; L.st = LEGEND.STAGES[i].d * u; } },
