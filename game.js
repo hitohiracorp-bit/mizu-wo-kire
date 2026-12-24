@@ -58,6 +58,7 @@
     hit: {
       duck: ['カモに当たった。カモは目を回しとる。……しばらくしたら起きて、怒って帰った。', '鳥を落とすのは水切りじゃない。「鳥落とし」じゃ。カモに謝っとけ。', '空のカモに当てるとは……。腕はええが、方向がちがう。'],
       plane: ['飛行機に当たった！？ ……みんなパラシュートで降りてきた。よかった。', 'あれは夕方の便じゃな。乗っとった人は全員無事じゃ。わしは何も見とらん。', '空港から電話が来る前に帰るぞ。……いや、チャイムまではおる。'],
+      gulp: ['カモが石を飲んだ。……あいつ、今夜は胃が重いぞ。', '記録は「カモの腹の中」じゃ。測りようがない。', 'カモはな、小石を飲んで歯のかわりにするんじゃ。……それにしても大きすぎる。'],
       rocket: ['ロケットじゃと！？ ……宇宙飛行士が手をふりながら降りてきおった。', '打ち上げ中止じゃ。原因は「小学生の石」。新聞に載るぞ。', '月に行くはずのロケットを、石が止めた。……石のほうが月に行きたかったんかのう。'],
     },
     big: ['でかい石はな、「切る」もんじゃない。', 'しぶきがわしにかかったんじゃが。', 'ドッボーン、じゃな。気持ちはわかる。'],
@@ -115,6 +116,8 @@
     bank: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .18, 'triangle', .07, i * .1)),
     duck: () => { tone(420, .08, 'square', .04); tone(380, .1, 'square', .04, .1); },
     awake: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, .3, 'sine', .05, i * .06)),
+    gulp: () => { tone(260, .12, 'sine', .07, 0, .6); tone(180, .18, 'sine', .07, .14, .5); },
+    burp: () => { tone(140, .22, 'sawtooth', .04, 0, .7); },
     hit: k => { tone(k === 'duck' ? 700 : 1200, .08, 'square', .06); tone(k === 'duck' ? 500 : 900, .25, 'triangle', .06, .06, .5); if (k !== 'duck') tone(200, .9, 'sawtooth', .04, .2, .3); },
     chime: () => [523, 587, 659, 784, 659, 587, 523, 392].forEach((f, i) => tone(f, .7, 'sine', .06, i * .45)),
   };
@@ -425,13 +428,13 @@
     let pts = F.skips, tag = '', line;
     if (F.result === 'bank') { pts += 10; tag = '向こう岸 ＋10'; S.banks++; line = pick(LINES.bank); }
     else if (F.result === 'koi') { tag = '鯉'; line = pick(LINES.koi); }
-    else if (F.result === 'hit') { tag = { duck: 'カモに命中', plane: '飛行機に命中', rocket: 'ロケットに命中' }[F.sky.k]; line = pick(LINES.hit[F.sky.k]); }
+    else if (F.result === 'hit') { const g = F.sky.gulp; tag = g ? 'カモが飲んだ' : { duck: 'カモに命中', plane: '飛行機に命中', rocket: 'ロケットに命中' }[F.sky.k]; line = pick(LINES.hit[g ? 'gulp' : F.sky.k]); }
     else if (F.result === 'big') { line = pick(LINES.big); }
     else if (F.skips === 0) {
       line = F.elev > 20 ? pick(LINES.sinkHigh) : F.power < .45 ? pick(LINES.sinkWeak) : pick(LINES.sink);
     } else line = F.skips <= 3 ? pick(LINES.low) : F.skips <= 8 ? pick(LINES.mid) : F.skips <= 14 ? pick(LINES.high) : pick(LINES.top);
     if (st.heart) { S.heart = 'thrown'; line = pick(LINES.heartThrow); }
-    if (st.say) line = pick(st.say) + (F.skips >= 9 ? ' ' + line : '');
+    if (st.say && F.result !== 'hit') line = pick(st.say) + (F.skips >= 9 ? ' ' + line : '');
     if (S.duck && S.duck.dived && F.result !== 'bank' && F.skips < 15) line = LINES.duck + ' ' + line;
     if (F.key === MOON.stone) line = (F.miss !== undefined && F.miss <= 1.5 ? pick(LINES.close).replaceAll('{a}', Math.floor(MOON.angle)) : LINES.senbeiLost) + ' ' + line;
     let face = F.result === 'hit' ? 'shock' : F.skips === 0 ? 'smug' : F.skips >= 15 || F.result === 'bank' ? 'shock' : F.skips >= 9 ? 'look' : 'normal';
@@ -499,7 +502,12 @@
       for (let i = 0; i < n; i++) step(F, dt / n);
       for (const ev of F.ev.splice(0)) onEvent(ev);
       if (F.done && F.result === 'legend') startLegend();
-      else if (F.done) setTimeout(() => { if (mode === 'fly') finish(); }, F.result === 'hit' ? 4200 : F.result === 'bank' ? 1100 : 750);
+      else if (F.done && F.result === 'hit') { // 空の演出は、絵が最後まで進んでから結果を出す（遅い端末でも途中で切らない）
+        const fF = F, end = F.sky.gulp ? 4.1 : 4.0, t0 = performance.now();
+        const wait = () => { if (mode !== 'fly' || F !== fF) return; if ((fF.sky.u || 0) >= end || performance.now() - t0 > 9000) finish(); else setTimeout(wait, 150); };
+        setTimeout(wait, 1500);
+      }
+      else if (F.done) setTimeout(() => { if (mode === 'fly') finish(); }, F.result === 'bank' ? 1100 : 750);
     }
     if (S.duck && S.duck.dived) S.duck.dt += dt;
     if (F && F.sky && F.sky.hitT) F.sky.u = (F.sky.u || 0) + dt;
@@ -534,7 +542,9 @@
     if (ev.k === 'koi') { SFX.sink(); bigText('鯉！'); ripples.push({ x: ev.x, t: 0, big: true }); }
     if (ev.k === 'duck') SFX.duck();
     if (ev.k === 'hit') {
-      const k = F.sky.k; F.sky.hitT = F.t; SFX.hit(k);
+      const k = F.sky.k; F.sky.hitT = F.t;
+      if (F.sky.gulp) { SFX.gulp(); bigText('ゴクン', 1300); say('の、飲んだ……！？', 'shock'); pose.gen = 'stand'; return; }
+      SFX.hit(k);
       bigText({ duck: 'ゴンッ', plane: 'カーン！', rocket: 'ガキーン！' }[k], 1300);
       say({ duck: 'あっ。', plane: 'お、おい……飛行機じゃぞ！？', rocket: 'ロ、ロケット！？' }[k], 'shock'); pose.gen = 'stand';
     }
@@ -552,8 +562,9 @@
     else if (e >= 45 && F.power >= .6) k = r < .45 ? 'plane' : r < .65 ? 'duck' : null;
     else if (e >= 25) k = r < .45 ? 'duck' : null;
     if (!k) return null;
+    const gulp = k === 'duck' && Math.random() < .4; // カモに当たるうちの4割は、飲みこまれる
     const ax = F.x + F.vx * ta, spd = { duck: 2.2, plane: 5, rocket: 0 }[k];
-    return { k, ta, ax, h, spd, hitT: 0 };
+    return { k, ta, ax, h, spd, hitT: 0, gulp };
   }
   function skyPos(sk, t, X, Y, wy) {
     // 当たる前：横から飛んでくる（ロケットは下から上がってくる）
@@ -561,8 +572,10 @@
     if (sk.k === 'rocket') return [X(sk.ax) + 6, sy + (sk.ta - t) * wy * .5];
     return [X(sk.ax + sk.spd * (sk.ta - t)), sy];
   }
+  // 空のものの大きさ：広い画面ほど大きく（390pxで1倍、1400pxで2倍まで）
+  let Z = 1;
   function chute(x, y, sw, label) {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(sw) * .12);
+    ctx.save(); ctx.translate(x, y); ctx.scale(Z, Z); ctx.rotate(Math.sin(sw) * .12);
     ctx.fillStyle = '#F2EEE4'; ctx.strokeStyle = '#D9653B'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(0, -26, 16, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = 'rgba(60,50,40,.6)'; ctx.lineWidth = 1;
@@ -571,20 +584,31 @@
     ctx.fillStyle = '#3E6E9A'; ctx.fillRect(-3, -1, 6, 8);
     ctx.strokeStyle = '#3E6E9A'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-3, 0); ctx.lineTo(-7, -5); ctx.moveTo(3, 0); ctx.lineTo(7, -5); ctx.stroke();
     ctx.restore();
-    if (label) { ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#2B2620'; ctx.fillText(label, x, y + 20); }
+    if (label) { ctx.font = Math.round(11 * Z) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#2B2620'; ctx.fillText(label, x, y + 20 * Z); }
   }
-  function drawDuck(x, y, rot, flap, dizzy) {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
-    ctx.fillStyle = '#8A6A4A'; ctx.beginPath(); ctx.ellipse(0, 0, 13, 7, 0, 0, 7); ctx.fill();
+  // o: { open: くちばしを開ける, belly: 0〜1 おなかのふくらみ, eye: 'dizzy'|'wide' }
+  function drawDuck(x, y, rot, flap, dizzy, o = {}) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(Z, Z); ctx.rotate(rot);
+    const bl = o.belly || 0;
+    ctx.fillStyle = '#8A6A4A'; ctx.beginPath(); ctx.ellipse(0, bl * 2, 13 + bl * 4, 7 + bl * 5, 0, 0, 7); ctx.fill();
+    if (bl > 0) { // 飲んだ石の形が、おなかに浮いて見える
+      ctx.fillStyle = 'rgba(125,120,110,.55)'; ctx.beginPath(); ctx.ellipse(1, 5 * bl, 6 * bl, 3 * bl, .2, 0, 7); ctx.fill();
+    }
     ctx.fillStyle = '#2F6B4F'; ctx.beginPath(); ctx.arc(-12, -4, 5.5, 0, 7); ctx.fill();
-    ctx.fillStyle = '#E3A33A'; ctx.beginPath(); ctx.moveTo(-17, -4); ctx.lineTo(-23, -2); ctx.lineTo(-17, -1); ctx.fill();
-    ctx.fillStyle = '#6E5238'; ctx.beginPath(); ctx.ellipse(2, -2 - flap * 6, 9, 3, -.3 - flap * .6, 0, 7); ctx.fill();
-    if (dizzy) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(-13, -5, 2.2, 0, 5.5); ctx.stroke(); }
+    ctx.fillStyle = '#E3A33A';
+    if (o.open) { // くちばしを大きく開ける
+      ctx.beginPath(); ctx.moveTo(-16, -6); ctx.lineTo(-25, -11); ctx.lineTo(-17, -3.5); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-16, -2); ctx.lineTo(-24, 3); ctx.lineTo(-17, -4.5); ctx.fill();
+      ctx.fillStyle = '#B5523A'; ctx.beginPath(); ctx.moveTo(-17, -4.5); ctx.lineTo(-23, -8.5); ctx.lineTo(-22.5, 1.5); ctx.fill();
+    } else { ctx.beginPath(); ctx.moveTo(-17, -4); ctx.lineTo(-23, -2); ctx.lineTo(-17, -1); ctx.fill(); }
+    ctx.fillStyle = '#6E5238'; ctx.beginPath(); ctx.ellipse(2, -2 - flap * 6 - bl * 2, 9, 3, -.3 - flap * .6, 0, 7); ctx.fill();
+    if (dizzy || o.eye === 'dizzy') { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(-13, -5, 2.2, 0, 5.5); ctx.stroke(); }
+    else if (o.eye === 'wide') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-13, -5.5, 2.6, 0, 7); ctx.fill(); ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(-13.5, -5.5, 1, 0, 7); ctx.fill(); }
     else { ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(-13, -5, 1.1, 0, 7); ctx.fill(); }
     ctx.restore();
   }
   function drawPlane(x, y, rot) {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    ctx.save(); ctx.translate(x, y); ctx.scale(Z, Z); ctx.rotate(rot);
     ctx.fillStyle = '#F4F4F2'; ctx.beginPath(); ctx.ellipse(0, 0, 34, 6, 0, 0, 7); ctx.fill();
     ctx.fillStyle = '#C9CED4'; ctx.beginPath(); ctx.moveTo(-4, 1); ctx.lineTo(10, 16); ctx.lineTo(16, 16); ctx.lineTo(8, 1); ctx.fill();
     ctx.fillStyle = '#D9653B'; ctx.beginPath(); ctx.moveTo(22, -2); ctx.lineTo(32, -16); ctx.lineTo(36, -16); ctx.lineTo(33, -2); ctx.fill();
@@ -592,7 +616,7 @@
     ctx.restore();
   }
   function drawRocket(x, y, rot, fire) {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    ctx.save(); ctx.translate(x, y); ctx.scale(Z, Z); ctx.rotate(rot);
     if (fire) { ctx.fillStyle = '#F2C14E'; ctx.beginPath(); ctx.moveTo(-6, 22); ctx.lineTo(0, 34 + Math.random() * 8); ctx.lineTo(6, 22); ctx.fill(); }
     ctx.fillStyle = '#F4F4F2'; ctx.beginPath(); ctx.moveTo(0, -30); ctx.quadraticCurveTo(9, -16, 8, 22); ctx.lineTo(-8, 22); ctx.quadraticCurveTo(-9, -16, 0, -30); ctx.fill();
     ctx.fillStyle = '#D9653B'; ctx.beginPath(); ctx.moveTo(0, -30); ctx.quadraticCurveTo(6, -22, 6.5, -16); ctx.lineTo(-6.5, -16); ctx.quadraticCurveTo(-6, -22, 0, -30); ctx.fill();
@@ -602,37 +626,73 @@
   }
   function drawSky(X, Y, s, wy, time) {
     const sk = F && F.sky; if (!sk || mode === 'result' && !F) return;
-    const t = F.t, [px, py] = skyPos(sk, sk.hitT || t, X, Y, wy);
+    Z = clamp(W / 700, 1, 2);
+    const t = F.t, [px, py] = skyPos(sk, sk.hitT || t, X, Y, wy), z = Z;
     if (!sk.hitT) { // 当たる前
-      if (sk.k === 'duck') for (let i = 0; i < 3; i++) drawDuck(px + i * 26, py + (i % 2) * 10, 0, Math.sin(time * 14 + i), false);
+      const near = sk.gulp && sk.ta - t < .45; // 飲みこむカモは、石が近づくと口を開ける
+      if (sk.k === 'duck') for (let i = 0; i < 3; i++) drawDuck(px + i * 26 * z, py + (i % 2) * 10 * z, 0, Math.sin(time * 14 + i), false, i === 0 && near ? { open: 1, eye: 'wide' } : {});
       if (sk.k === 'plane') drawPlane(px, py, 0);
       if (sk.k === 'rocket') drawRocket(px, py, 0, true);
       if (Y(F.y) < 0) { ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('▲', X(F.x), 16); }
       return;
     }
     const u = sk.u || 0; // 当たってからの時間
+    if (sk.k === 'duck' && sk.gulp) { drawGulp(sk, px, py, u, wy, time); return; }
     // 当たった所の星
-    if (u < .5) { ctx.fillStyle = 'rgba(255,240,170,' + (1 - u * 2) + ')'; ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, rr = i % 2 ? 10 : 26 + u * 30; ctx.lineTo(px + Math.cos(a) * rr, py + Math.sin(a) * rr); } ctx.fill(); }
+    if (u < .5) { ctx.fillStyle = 'rgba(255,240,170,' + (1 - u * 2) + ')'; ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, rr = (i % 2 ? 10 : 26 + u * 30) * z; ctx.lineTo(px + Math.cos(a) * rr, py + Math.sin(a) * rr); } ctx.fill(); }
     if (sk.k === 'duck') {
       // 仲間の2羽は逃げていく
-      for (let i = 1; i < 3; i++) drawDuck(px + i * 26 - u * 120, py + (i % 2) * 10 - u * 40, 0, Math.sin(time * 22 + i), false);
+      for (let i = 1; i < 3; i++) drawDuck(px + i * 26 * z - u * 120 * z, py + (i % 2) * 10 * z - u * 40 * z, 0, Math.sin(time * 22 + i), false);
       const fy = Math.min(py + 260 * u * u, wy + 2), rot = fy >= wy + 2 ? Math.PI : u * 9;
       drawDuck(px + u * 10, fy, rot, 0, true);
-      for (let i = 0; i < 6; i++) { const fxx = px + Math.sin(i * 2 + u * 3) * (10 + i * 5), fyy = py + u * (18 + i * 6); ctx.fillStyle = 'rgba(240,232,220,.9)'; ctx.beginPath(); ctx.ellipse(fxx, fyy, 4, 1.6, Math.sin(u * 4 + i), 0, 7); ctx.fill(); }
-      if (fy >= wy + 2) { ctx.fillStyle = '#fff'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('@ @', px + u * 10, wy - 14); }
+      for (let i = 0; i < 6; i++) { const fxx = px + Math.sin(i * 2 + u * 3) * (10 + i * 5) * z, fyy = py + u * (18 + i * 6) * z; ctx.fillStyle = 'rgba(240,232,220,.9)'; ctx.beginPath(); ctx.ellipse(fxx, fyy, 4 * z, 1.6 * z, Math.sin(u * 4 + i), 0, 7); ctx.fill(); }
+      if (fy >= wy + 2) { ctx.fillStyle = '#fff'; ctx.font = Math.round(12 * z) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('@ @', px + u * 10, wy - 14 * z); }
       if (!sk.splash && fy >= wy + 2) { sk.splash = 1; ripples.push({ x: sk.ax, t: 0, big: true }); SFX.sink(); }
     }
     if (sk.k === 'plane') {
-      const x = px - u * 70, y = py + 30 * u * u, rot = -Math.min(.5, u * .2);
-      for (let i = 0; i < 12; i++) { const v = u - i * .12; if (v < 0) break; ctx.fillStyle = `rgba(90,90,90,${.35 - i * .025})`; ctx.beginPath(); ctx.arc(px - v * 70 + 30, py + 30 * v * v - 3, 6 + i * 1.5, 0, 7); ctx.fill(); }
+      const x = px - u * 70 * z, y = py + 30 * z * u * u, rot = -Math.min(.5, u * .2);
+      for (let i = 0; i < 12; i++) { const v = u - i * .12; if (v < 0) break; ctx.fillStyle = `rgba(90,90,90,${.35 - i * .025})`; ctx.beginPath(); ctx.arc(px - v * 70 * z + 30 * z, py + (30 * v * v - 3) * z, (6 + i * 1.5) * z, 0, 7); ctx.fill(); }
       if (y < wy - 6) drawPlane(x, y, rot);
-      for (let i = 0; i < 3; i++) if (u > .35 + i * .25) { const v = u - .35 - i * .25; chute(px + 20 + i * 28 + Math.sin(v * 2 + i) * 6, py + 10 + v * 36, time * 2 + i, i === 2 ? 'ぶじでーす' : ''); }
+      for (let i = 0; i < 3; i++) if (u > .35 + i * .25) { const v = u - .35 - i * .25; chute(px + (20 + i * 28 + Math.sin(v * 2 + i) * 6) * z, py + (10 + v * 36) * z, time * 2 + i, i === 2 ? 'ぶじでーす' : ''); }
     }
     if (sk.k === 'rocket') {
-      const x = px + u * 30, y = Math.min(py + 200 * u * u, wy + 4), rot = u * 7;
+      const x = px + u * 30 * z, y = Math.min(py + 200 * u * u, wy + 4), rot = u * 7;
       if (y < wy + 4) drawRocket(x, y, rot, false);
       else if (!sk.splash) { sk.splash = 1; ripples.push({ x: sk.ax + 1, t: 0, big: true }); for (let i = 0; i < 40; i++) fx.push({ x: sk.ax + 1, y: 0, vx: (Math.random() - .5) * 5, vy: Math.random() * 7, t: 0 }); SFX.big(); bigText('ドッボーン', 1000); }
-      for (let i = 0; i < 2; i++) if (u > .3 + i * .3) { const v = u - .3 - i * .3; chute(px - 30 + i * 50 + Math.sin(v * 2 + i) * 6, py + v * 32, time * 2 + i, i === 1 ? '（手をふる）' : ''); }
+      for (let i = 0; i < 2; i++) if (u > .3 + i * .3) { const v = u - .3 - i * .3; chute(px + (-30 + i * 50 + Math.sin(v * 2 + i) * 6) * z, py + v * 32 * z, time * 2 + i, i === 1 ? '（手をふる）' : ''); }
+    }
+  }
+  // カモが石を飲みこむ：ゴクン → 重くてよろよろ降りる → 川に浮かぶ → ケプッと石を吐く
+  function drawGulp(sk, px, py, u, wy, time) {
+    const z = Z;
+    // 仲間の2羽は、目を丸くして上へ逃げる
+    for (let i = 1; i < 3; i++) drawDuck(px + (i * 30 + 14) * z + u * 25 * z, py + (i % 2) * 10 * z - u * 80 * z, 0, Math.sin(time * 14 + i), false, { eye: u > .4 && u < 1.6 ? 'wide' : '' });
+    const land = 2.1, sy = wy - 4 * z; // 川に着くまでの時間と、浮かぶ高さ
+    const belly = u < .25 ? u / .25 : u < 3.1 ? 1 : Math.max(0, 1 - (u - 3.1) * 4);
+    let x, y, rot = 0, flap;
+    if (u < .35) { // ゴクン：のどを通る間、一瞬止まる
+      x = px; y = py + Math.sin(u * 40) * 2 * z; flap = 0;
+    } else if (u < land) { // 重くて、羽ばたいても落ちていく
+      const v = (u - .35) / (land - .35);
+      x = px + v * 30 * z; y = py + (sy - py) * v * v * (1 + .15 * Math.sin(v * 12)) ; y = Math.min(y, sy);
+      rot = Math.sin(u * 9) * .25; flap = Math.sin(time * 38);
+      // 汗
+      ctx.fillStyle = 'rgba(160,210,240,.9)'; for (let i = 0; i < 2; i++) { const d = (u * 3 + i * .5) % 1; ctx.beginPath(); ctx.ellipse(x + (8 + i * 6) * z, y - (10 - d * 8) * z, 1.6 * z, 2.4 * z, 0, 0, 7); ctx.fill(); }
+    } else { // 川にぷかぷか
+      x = px + 30 * z; y = sy + Math.sin(time * 3) * 1.5 * z; flap = 0;
+      if (!sk.splash) { sk.splash = 1; ripples.push({ x: sk.ax + .3, t: 0, big: false }); SFX.sink(); }
+    }
+    drawDuck(x, y, rot, flap, false, { belly, eye: u < 1.2 ? 'wide' : '' });
+    // ゴクンの動き線
+    if (u < .5) { ctx.strokeStyle = 'rgba(255,255,255,' + (1 - u * 2) + ')'; ctx.lineWidth = 2 * z; for (let i = 0; i < 3; i++) { const a = -2.4 + i * .5; ctx.beginPath(); ctx.moveTo(x - 14 * z + Math.cos(a) * 12 * z, y - 6 * z + Math.sin(a) * 12 * z); ctx.lineTo(x - 14 * z + Math.cos(a) * 20 * z, y - 6 * z + Math.sin(a) * 20 * z); ctx.stroke(); } }
+    // ケプッ：石を吐いて、石はぽちゃんと沈む
+    if (u > 3.1) {
+      if (!sk.burp) { sk.burp = 1; SFX.burp(); }
+      const v = u - 3.1, bx = x - 22 * z - v * 40 * z, by = y - 10 * z - 40 * z * v + 90 * z * v * v;
+      if (by < wy + 2) { ctx.fillStyle = (F && F.st && F.st.col) || '#7D786E'; ctx.beginPath(); ctx.ellipse(bx, by, 5 * z, 2.4 * z, v * 6, 0, 7); ctx.fill(); }
+      else if (!sk.plop) { sk.plop = 1; ripples.push({ x: sk.ax + .3 - (22 + 40 * v) * z / Math.max(1, scale()), t: 0, big: false }); }
+      ctx.globalAlpha = Math.min(1, v * 4) * Math.max(0, 1 - (v - .7) * 2); ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(14 * z) + 'px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('ケプッ', x - 6 * z, y - 22 * z); ctx.globalAlpha = 1;
     }
   }
 
@@ -796,8 +856,8 @@
   window.__IK = {
     sim: simulate, STONES, T, MOON, RATE,
     setChoices: c => { S.choices = c; showPick(); },
-    throwSky: (elev, power, k) => { aim = { elev, power }; throwIt(); if (k && F.vy > 0) { const ta = F.vy / G; F.sky = { k, ta, ax: F.x + F.vx * ta, h: F.y + F.vy * F.vy / (2 * G), spd: { duck: 2.2, plane: 5, rocket: 0 }[k], hitT: 0 }; } },
-    state: () => ({ mode, S, F: F && { x: F.x, y: F.y, skips: F.skips, done: F.done, result: F.result } }),
+    throwSky: (elev, power, k) => { aim = { elev, power }; throwIt(); if (k && F.vy > 0) { const ta = F.vy / G; F.sky = { k, ta, ax: F.x + F.vx * ta, h: F.y + F.vy * F.vy / (2 * G), spd: { duck: 2.2, plane: 5, rocket: 0 }[k === 'gulp' ? 'duck' : k], hitT: 0, gulp: k === 'gulp' }; if (k === 'gulp') F.sky.k = 'duck'; } },
+    state: () => ({ mode, S, F: F && { x: F.x, y: F.y, skips: F.skips, done: F.done, result: F.result, u: F.sky && F.sky.u } }),
     pickStone: i => take(i),
     throwAt: (elev, power) => { if (mode !== 'aim') return false; aim = { elev, power }; throwIt(); return true; },
     next: () => document.getElementById('nx') && document.getElementById('nx').click(),
