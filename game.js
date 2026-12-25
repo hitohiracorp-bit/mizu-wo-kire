@@ -4,6 +4,13 @@
   const INAPP = () => !!window.APP_STORE;
   const adBreak = () => window.APP_STORE ? window.APP_STORE.next() : Promise.resolve(false);
   const adShop = () => { if (window.APP_STORE) window.APP_STORE.open(); };
+  // アプリ版（Android）だけ：Google Play Games のランキング。ウェブには window.APP_GAMES が無い
+  const RANKING = () => !!window.APP_GAMES;
+  const showRanking = async b => {
+    SFX.tap(); if (b) { b.disabled = true; b.textContent = 'ひらいています……'; }
+    const ok = await window.APP_GAMES.show();
+    if (b) { b.disabled = false; b.textContent = ok ? 'ランキングを見る' : 'Play Games にログインすると見られます'; }
+  };
 
   // ---- 定数 ----
   const G = 9.8;
@@ -53,14 +60,14 @@
       arrow: ['矢になった！？', 'アローじゃ！ 弓もないのに！', '気合いが細く、まっすぐになっとる。'],
     },
     fireOut: '……消えた。ただの石にもどった。',
-    open: 'わしはゲンさん。この川原で40年、水を切っとる。5時のチャイムが鳴るまで、付きおうてやる。',
+    open: 'おう、{n}か。わしはゲンさん。この川原で40年、水を切っとる。5時のチャイムが鳴るまで、付きおうてやる。',
     sink: ['ドボンじゃな。', '石が泣いとる。', '今のは「投げた」じゃなくて「落とした」じゃ。'],
     sinkHigh: ['角度がつきすぎじゃ。水面をなでるように、低く。', '上に投げてどうする。石は鳥じゃない。'],
     sinkWeak: ['力が足りん。もっと思いきり引け。', 'そっと置いてどうする。'],
     low: ['まあ、切れたな。', '3段までは誰でもいける。わしは犬がやるのを見たことがある。', '悪くない。良くもない。'],
     mid: ['おっ。', 'なかなか。わしの若いころの、半分くらいじゃ。', '今のはいい音がした。'],
     high: ['ほう……。', 'やるのう。わしの最高は{g}段じゃがな。', '向こうの釣り人がこっち見とるぞ。'],
-    top: ['……。（ゲンさんが黙った）', 'わしの最高は{g}段……いや、もっとあった気がしてきた。', '弟子にしてやってもええ。'],
+    top: ['……。（ゲンさんが黙った）', 'わしの最高は{g}段……いや、もっとあった気がしてきた。', '{n}、弟子にしてやってもええ。', '{n}……おまえ、何者じゃ。'],
     bank: ['向こう岸じゃ！ 川を渡ったぞ！', '向こう岸の子どもが拾って、ポケットに入れた。', 'わしは見とらんかった。もう一回やってくれ。'],
     koi: ['鯉に食われた。', '鯉も腹がへっとるんじゃ。', '記録は「鯉」じゃな。'],
     hit: {
@@ -73,12 +80,12 @@
     heartThrow: ['……それ、投げるか。', 'いい石じゃったのにのう。', '（ゲンさんが遠い目をしている）'],
     heartKeep: 'それでええ。そういう石は、投げるもんじゃない。',
     duck: 'カモがもぐってよけた。カモに謝っとけ。',
-    lastOne: '次で最後じゃ。もうすぐチャイムが鳴る。',
+    lastOne: '{n}、次で最後じゃ。もうすぐチャイムが鳴る。',
     close: ['……今、せんべい石がちょっと光らんかったか？', '惜しい。せんべい石はな、{a}度あたりで入ると化けるんじゃ。……もっとぴったりに。', '昔、{a}度ちょっとで入ったせんべい石が、帰ってこんかった。'],
     senbei: 'そ、その石は……！ 何十年に一度の「せんべい石」じゃ。投げ方しだいで、とんでもないことになる。',
     senbeiLost: 'せんべい石が……。まあ、また何十年か待つか。',
     found: '川原をよく探した。',
-    m8: 'お？', m12: 'お、おい……。', m16: 'わ、わしの帽子が！',
+    m8: 'お？', m12: 'お、おい、{n}……。', m16: 'わ、わしの帽子が！',
     awake: '石が……光っとる。', accel: '加速しとる！？ そんな水切りがあるか！',
     fan: '見物人がふえた：',
   };
@@ -97,6 +104,11 @@
   // ---- 小道具 ----
   const $app = document.getElementById('app');
   const pick = a => a[Math.floor(Math.random() * a.length)];
+  // 主人公の名前（タイトル画面で入れる。空なら「ソラ」）
+  const NAME_KEY = 'mizukiri_name', NAME_MAX = 8;
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const cleanName = t => [...String(t).replace(/[\u0000-\u001f<>]/g, '').trim()].slice(0, NAME_MAX).join('');
+  const heroName = () => cleanName(localStorage.getItem(NAME_KEY) || '') || 'ソラ';
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -292,7 +304,8 @@
         <div class="hero-wrap"><svg class="hero" viewBox="0 0 520 200" aria-hidden="true">${heroSVG()}</svg>
           <img class="hero-gen" alt="" src="${ART.gen('smug').im.src}"><img class="hero-sora" alt="" src="${ART.sora('throw').im.src}"></div>
         <h1><small>川原で水切り</small>チャイムが鳴るまで<br>水を切れ</h1>
-        <p class="lead">夕方4時半。小学5年生のソラは、ランドセルを放り出して川原にいる。<br>となりには、この川原の主「ゲンさん」。チャイムが鳴るまで、あと30分。</p>
+        <p class="lead">夕方4時半。小学5年生の<b id="hn">${esc(heroName())}</b>は、ランドセルを放り出して川原にいる。<br>となりには、この川原の主「ゲンさん」。チャイムが鳴るまで、あと30分。</p>
+        <label class="namebox">主人公の名前<input id="nm" type="text" maxlength="${NAME_MAX}" autocomplete="off" enterkeyhint="done" placeholder="ソラ" value="${esc(cleanName(localStorage.getItem(NAME_KEY) || ''))}"><small>${NAME_MAX}文字まで</small></label>
         <div class="howto">
           <h2>遊び方</h2>
           <ol>
@@ -308,10 +321,14 @@
         <div class="best">${best() ? `これまでの最高：合計 ${best().toLocaleString()} 段` : 'まだ記録はありません'}</div>
         <div class="row calmrow"><button class="btn sub" id="calmB">${HYPE.calm ? '演出：ひかえめ' : '演出：激アツ'}</button></div>
         <a class="plink" href="privacy.html" target="_blank" rel="noopener">プライバシーと広告について</a>
-        ${INAPP() ? '<div class="row"><button class="btn sub" id="shop">広告を消す</button></div>' : ''}
+        ${INAPP() || RANKING() ? `<div class="row">${RANKING() ? '<button class="btn sub" id="rankB">ランキングを見る</button>' : ''}${INAPP() ? '<button class="btn sub" id="shop">広告を消す</button>' : ''}</div>` : ''}
       </div>`;
     document.getElementById('go').onclick = () => { SFX.tap(); newGame(); game(); };
+    const nm = document.getElementById('nm');
+    nm.oninput = () => { localStorage.setItem(NAME_KEY, cleanName(nm.value)); document.getElementById('hn').textContent = heroName(); };
+    nm.onkeydown = e => { if (e.key === 'Enter') nm.blur(); };
     const shopB = document.getElementById('shop'); if (shopB) shopB.onclick = adShop;
+    const rankB = document.getElementById('rankB'); if (rankB) rankB.onclick = () => showRanking(rankB);
     document.getElementById('calmB').onclick = e => { HYPE.calm = !HYPE.calm; e.currentTarget.textContent = HYPE.calm ? '演出：ひかえめ' : '演出：激アツ'; SFX.tap(); };
   }
   function heroSVG() {
@@ -367,7 +384,7 @@
   function stop() { stopBeat(); skipFx = null; cancelAnimationFrame(raf); raf = 0; window.onresize = null; cv = null; }
   function say(t, face = 'normal') {
     const el = document.getElementById('say'); if (!el) return;
-    el.textContent = t.replace('{g}', S ? S.genBest : 23);
+    el.textContent = t.replace('{g}', S ? S.genBest : 23).replaceAll('{n}', heroName());
     document.getElementById('gface').innerHTML = ART.genFace(face);
     document.getElementById('bub').classList.remove('hide');
   }
@@ -558,6 +575,7 @@
     let tot = S.total + (S.heart === 'keep' ? 6 : 0);
     const old = best(), nb = tot > old;
     if (nb) localStorage.setItem(KEY, tot);
+    if (RANKING()) window.APP_GAMES.submit(tot); // Play Games にログインしていれば、ランキングに載る
     let rk = RANKS[0]; for (const r of RANKS) if (tot >= r[0]) rk = r;
     if (S.moon) rk = MOON_RANK;
     const heartLine = S.heart === 'keep' ? 'ポケットのハートの石を、帰り道ずっと指でなでていた。（＋6段ぶん）'
@@ -565,20 +583,23 @@
     $app.innerHTML = `
       <div class="scroll center">
         <p class="lead">${S.moon ? '17:00。チャイムが鳴った。月でも、たぶん鳴った。' : '17:00。チャイムが鳴った。'}</p>
+        <div class="whose">${esc(heroName())} の今日の記録</div>
         ${S.moon ? `<svg class="moonpic" viewBox="0 0 200 120" aria-hidden="true"><rect width="200" height="120" rx="12" fill="#0E1430"/><circle cx="140" cy="48" r="30" fill="#FFF2C4"/><circle cx="130" cy="44" r="8" fill="#E3D3A0"/><circle cx="150" cy="58" r="5" fill="#E3D3A0"/><circle cx="152" cy="36" r="2.4" fill="#fff"/><rect y="92" width="200" height="28" fill="#263257"/></svg>` : ''}
         <div class="score">${tot.toLocaleString()}<small> 段</small></div>
         <div class="rank">${rk[1]}</div>
         <p class="lead">${rk[2]}</p>
         ${nb ? '<div class="tag" style="background:var(--good);color:#fff;border-radius:999px;padding:2px 12px">これまでの最高記録！</div>' : `<div class="best">これまでの最高：${(+old).toLocaleString()} 段</div>`}
-        <div class="gen"><span class="gface">${ART.genFace(S.moon ? 'cry' : tot >= 90 ? 'look' : 'smug')}</span><div><b>ゲンさん</b>　${S.moon ? 'わしの最高は384,401段じゃ。……うそじゃ。今日のことは、一生だれかに話す。' : tot >= 90 ? 'また明日も来い。わしの最高は……まあ、ええ。' : tot >= 35 ? '明日も4時半にここにおる。' : '石はな、拾うところから始まっとるんじゃ。'}${heartLine ? `<br>${heartLine}` : ''}</div></div>
+        <div class="gen"><span class="gface">${ART.genFace(S.moon ? 'cry' : tot >= 90 ? 'look' : 'smug')}</span><div><b>ゲンさん</b>　${S.moon ? 'わしの最高は384,401段じゃ。……うそじゃ。今日のことは、一生だれかに話す。' : tot >= 90 ? 'また明日も来い。わしの最高は……まあ、ええ。' : tot >= 35 ? `${esc(heroName())}、明日も4時半にここにおる。` : '石はな、拾うところから始まっとるんじゃ。'}${heartLine ? `<br>${heartLine}` : ''}</div></div>
         <div class="log">${S.log.map((l, i) => `<div class="l"><span>${i + 1}投目　${l.st}</span><span>${l.res === 'legend' ? '月まで ' + l.skips.toLocaleString() + '段' : `${l.res === 'koi' ? '鯉 ' : l.res === 'bank' ? '向こう岸 ' : ''}${l.skips}段・${l.dist.toFixed(1)}m`}</span></div>`).join('')}</div>
         <div class="row">
           <button class="btn main" id="again">もう一度、川原へ</button>
           <button class="btn sub" id="top">タイトルへ</button>
         </div>
+        ${RANKING() ? '<div class="row"><button class="btn sub" id="rankE">ランキングを見る</button></div>' : ''}
       </div>`;
     document.getElementById('again').onclick = async () => { SFX.tap(); await adBreak(); newGame(); game(); };
     document.getElementById('top').onclick = async () => { SFX.tap(); await adBreak(); title(); };
+    const rankE = document.getElementById('rankE'); if (rankE) rankE.onclick = () => showRanking(rankE);
   }
 
   // ---- ループ ----

@@ -224,3 +224,10 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 @keyframes hyGlow { from { box-shadow: 0 0 0 3px rgba(242,193,78,.4); } to { box-shadow: 0 0 0 5px #FFD447, 0 0 22px 6px rgba(255,200,60,.9); } }
 .calmrow { font-size: 13px; color: var(--sub); }
 .belt.low { top: 62%; }
+
+/* 主人公の名前 */
+.namebox { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; font-size: 14px; color: var(--sub); }
+.namebox input { font: inherit; font-size: 16px; color: var(--ink); width: 9.5em; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; text-align: center; }
+.namebox input:focus { outline: 2px solid var(--main); outline-offset: 1px; }
+.namebox small { font-size: 12px; }
+.whose { font-size: 15px; color: var(--sub); }
