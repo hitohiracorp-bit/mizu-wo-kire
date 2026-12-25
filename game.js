@@ -10,7 +10,7 @@
   const THROWS = 10;           // 16:30〜17:00、1投＝3分
   const BANK = 52;             // 向こう岸までの距離(m)
   const HAND = { x: -0.35, y: 1.25 };
-  const T = { floor: .15, v0: 3, vp: 10, q: .6, ideal: .65 }; // floor：これより弱く跳ねたら沈む
+  const T = { plane: .1, glideK: .4, floor: .15, v0: 3, vp: 10, q: .6, ideal: .65 }; // floor：これより弱く跳ねたら沈む
   const KEY = 'mizukiri_best';
   // 月へ行けるのは「せんべい石」だけ。最初の着水がこの角度の ±tol 度以内なら光る（運の要素はなし）
   const MOON = { stone: 'senbei', angle: 22.6, tol: .05, minPower: .75 };
@@ -88,8 +88,9 @@
     [15, '川原の見学者', 'まずは見て覚えるところから。'],
     [35, '週末の水切り人', '石を拾う目が、少しずつ育ってきた。'],
     [60, 'ゲンさんの弟子（自称）', 'ゲンさんはまだ認めていない。'],
-    [90, '水切り名人', '川原の子どもたちが、まねをし始めた。'],
-    [115, '川向こうの伝説', '明日から、この川原はあなたの名前で呼ばれる（かもしれない）。'],
+    [100, '水切り名人', '川原の子どもたちが、まねをし始めた。'],
+    [140, '川向こうの伝説', '明日から、この川原はあなたの名前で呼ばれる（かもしれない）。'],
+    [185, '水面に住む人', '石のほうが、あなたの手をおぼえている。ゲンさんが帽子をとった。'],
   ];
   const MOON_RANK = [0, '月の水切り人', '人類ではじめて、水切りで月まで届いた。'];
 
@@ -231,9 +232,12 @@
           F.ev.push({ k: 'skip', x: F.x, n: F.skips }); return;
         }
         const q = F.q0;
-        const vy = -F.vy * F.st.e * (1 - T.q * q) * (.95 + Math.random() * .1);
+        let vy = -F.vy * F.st.e * (1 - T.q * q) * (.95 + Math.random() * .1);
+        // 6段目からは、速さが残っているかぎり水面をすべるように小刻みにはねる（いい投げほど長く続く）
+        let glide = false;
+        if (F.skips >= 6) { const lift = T.plane * (F.vx - F.st.minV) * (1 - q); if (lift > vy) { vy = lift; glide = true; } }
         if (vy < T.floor) { sink(F, 'peta'); return; }
-        F.skips++; F.vy = vy; F.vx *= F.st.k - .08 * q; F.y = 0;
+        F.skips++; F.vy = vy; F.vx *= glide ? 1 - (1 - F.st.k + .08 * q) * T.glideK : F.st.k - .08 * q; F.y = 0; // すべっている間は、速さが落ちにくい
         F.ev.push({ k: 'skip', x: F.x, n: F.skips });
         if (F.st.maxSkips && F.skips >= F.st.maxSkips) { sink(F, 'sannen'); return; }
         if (F.koiAt && F.skips === F.koiAt) { F.done = true; F.result = 'koi'; F.ev.push({ k: 'koi', x: F.x }); }
@@ -247,7 +251,7 @@
   function simulate(key, elevDeg, power, wind = 0, focus = 0) {
     const F = launch(key, elevDeg, power, wind, focus); F.koiAt = 0;
     for (let i = 0; i < 6000 && !F.done; i++) step(F, 1 / 240);
-    return { skips: F.skips, dist: +F.x.toFixed(1), result: F.result, th0: F.th0, q0: F.q0, miss: F.miss };
+    return { skips: F.skips, dist: +F.x.toFixed(1), result: F.result, th0: F.th0, q0: F.q0, miss: F.miss, why: F.why, vx: +F.vx.toFixed(2) };
   }
 
   // ---- ゲームの状態 ----
@@ -1102,6 +1106,9 @@
     next: () => document.getElementById('nx') && document.getElementById('nx').click(),
     legend: () => L && { i: L.i, c: L.c, t: L.t },
     reveal: () => { S.reveal = true; showPick(); },
+    trace: (key, e, p, focus = 1) => { const F = launch(key, e, p, 0, focus); F.koiAt = 0; const r = []; let n = 0;
+      for (let i = 0; i < 6000 && !F.done; i++) { step(F, 1 / 240); if (F.skips !== n) { n = F.skips; r.push([n, +F.vx.toFixed(2), +F.vy.toFixed(3), +F.x.toFixed(1)]); } }
+      return { r, why: F.why, q0: F.q0, th0: F.th0, vx: F.vx, vy: F.vy }; },
     preLegend: () => { if (!F) return; F.done = true; F.result = 'legend'; F.skips = Math.max(F.skips, 14); preLegend(); },
     tier: tr => { if (F) tierUp(tr); },
     mushin: () => mushinFx({}),
