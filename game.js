@@ -102,21 +102,44 @@
   const best = () => +(localStorage.getItem(KEY) || 0);
 
   // ---- 音（WebAudio、ファイルなし）----
-  let AC = null, muted = localStorage.getItem('mizukiri_mute') === '1', adHush = false;
+  let AC = null, OUT = null, muted = localStorage.getItem('mizukiri_mute') === '1', adHush = false;
   window.onAdSound = v => { adHush = v; };
+  // 指がふれた瞬間に音の口をあける。スマホは「さわった直後」でないと音を出させてくれない。
+  // iPhone はマナーモードだと WebAudio が無音になるので、再生用の音として扱ってもらう。
+  function unlock() {
+    try {
+      if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback';
+      if (!AC) {
+        const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+        AC = new A();
+        const comp = AC.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6;
+        OUT = AC.createGain(); OUT.gain.value = 3.2; OUT.connect(comp).connect(AC.destination);
+        // 無音を1つ鳴らして、iOS の音の口を確実にあける
+        const b = AC.createBuffer(1, 1, 22050), s = AC.createBufferSource(); s.buffer = b; s.connect(AC.destination); s.start(0);
+      }
+      if (AC.state !== 'running') AC.resume();
+    } catch (e) { /* 音が出なくても遊べる */ }
+  }
+  ['pointerdown', 'touchend', 'mousedown', 'keydown'].forEach(ev => document.addEventListener(ev, unlock, { capture: true, passive: true }));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && AC && AC.state !== 'running') AC.resume().catch(() => {}); });
   function tone(f, d = .1, type = 'sine', v = .08, when = 0, slide = 0) {
     if (muted || adHush) return;
     try {
-      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      if (!AC) unlock();
+      if (!AC) return;
+      if (AC.state !== 'running') AC.resume().catch(() => {});
       const t = AC.currentTime + when, o = AC.createOscillator(), g = AC.createGain();
       o.type = type; o.frequency.setValueAtTime(f, t);
       if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f * slide), t + d);
       g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
-      o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d);
+      o.connect(g).connect(OUT); o.start(t); o.stop(t + d);
     } catch (e) { /* 音が出なくても遊べる */ }
   }
   const SFX = {
     tap: () => tone(660, .05, 'triangle', .05),
+    grab: () => tone(330, .06, 'triangle', .07, 0, 1.3),
+    pull: n => tone(300 + n * 70, .035, 'square', .03),
+    mushin: () => { tone(1320, .5, 'sine', .05); tone(1980, .7, 'sine', .03, .08); },
     fire: () => { tone(110, .6, 'sawtooth', .05, 0, 2.2); tone(220, .4, 'square', .03, .05, 1.8); },
     arrow: () => { tone(2400, .22, 'sine', .05, 0, .25); tone(1800, .1, 'triangle', .03, .04, .5); },
     jyu: () => { tone(3000, .25, 'sawtooth', .02, 0, .3); },
@@ -415,7 +438,7 @@
   function down(e) {
     if (mode !== 'aim') return;
     cv.setPointerCapture(e.pointerId);
-    hold = pt(e); aim = { elev: 0, power: 0, focus: 0, mv: 0, still: 0, zt: '', zu: 0, last: hold };
+    hold = pt(e); aim = { elev: 0, power: 0, focus: 0, mv: 0, still: 0, zt: '', zu: 0, last: hold, step: 0, calm: false }; SFX.grab();
   }
   function move(e) {
     if (!hold || mode !== 'aim') return;
@@ -424,6 +447,8 @@
     aim.mv += Math.hypot(p.x - aim.last.x, p.y - aim.last.y); aim.last = p;
     aim.power = clamp(len / (Math.min(W, H) * .5), 0, 1);
     aim.elev = clamp(deg(Math.atan2(dy, Math.max(dx, 1))), -15, 80);
+    const st = Math.floor(aim.power * 10); // 1割ごとにカチッ
+    if (st !== aim.step) { if (st > aim.step) SFX.pull(st); aim.step = st; }
   }
   function up() {
     if (!hold || mode !== 'aim') return;
@@ -551,6 +576,7 @@
     a.focus = clamp(a.focus + dt / 1.3 - m / (Math.min(W, H) * .22), 0, 1);
     if (a.zu > 0) a.zu -= dt;
     if (a.focus >= .99) a.still += dt; else a.still = Math.max(0, a.still - dt);
+    if (a.focus >= .9 && !a.calm) { a.calm = true; SFX.mushin(); } else if (a.focus < .8) a.calm = false;
     if (a.still > 1.1 && Math.random() < dt / 1.6) { // 雑念
       a.focus -= .6; a.still = 0; a.zt = pick(ZATSU); a.zu = 1.3; SFX.zatsu();
     }
