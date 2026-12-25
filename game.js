@@ -140,6 +140,24 @@
     grab: () => tone(330, .06, 'triangle', .07, 0, 1.3),
     pull: n => tone(300 + n * 70, .035, 'square', .03),
     mushin: () => { tone(1320, .5, 'sine', .05); tone(1980, .7, 'sine', .03, .08); },
+    // ---- 激アツ用 ----
+    kyuin: () => { tone(380, .38, 'sawtooth', .05, 0, 6); tone(760, .38, 'square', .025, .03, 5); },
+    charge: () => { tone(140, .46, 'sawtooth', .06, 0, 7); tone(280, .46, 'square', .03, 0, 7); tone(70, .46, 'sine', .08, 0, 3); },
+    release: () => { tone(90, .9, 'sawtooth', .09, 0, .35); tone(55, 1.1, 'sine', .1, 0, .5); tone(1800, .45, 'square', .035, 0, .25);
+      [523, 659, 784, 1047].forEach((f, i) => tone(f, .55, 'square', .03, .03 + i * .015)); },
+    tierUp: l => { tone(420 + l * 140, .1, 'square', .05); tone(630 + l * 210, .22, 'square', .045, .07); if (l >= 4) tone(1260 + l * 100, .4, 'triangle', .04, .16); },
+    beat: () => { tone(72, .13, 'sine', .14); tone(60, .16, 'sine', .11, .17); },
+    lamp: i => { tone(620 + i * 130, .16, 'square', .05); tone(1240 + i * 260, .1, 'triangle', .02, .02); },
+    door: () => { tone(85, 1.1, 'sawtooth', .06, 0, .6); [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, .5, 'sine', .035, .7 + i * .07)); },
+    fanfare: () => [[523, 0], [659, .12], [784, .24], [1047, .36], [784, .6], [1047, .72], [1319, .84]].forEach(([f, w], i) => {
+      tone(f, i === 6 ? 1.2 : .3, 'square', .045, w); tone(f / 2, i === 6 ? 1.2 : .3, 'triangle', .04, w); }),
+    // 切ない旋律（このゲームのための、オリジナルの短いフレーズ）
+    piano: () => {
+      const N = m => 440 * Math.pow(2, (m - 69) / 12);
+      [[69, 0], [76, .55], [72, 1.1], [71, 1.65], [72, 2.2], [74, 2.75], [76, 3.3], [77, 4.0], [76, 4.6], [72, 5.3], [71, 6.0], [69, 6.8]]
+        .forEach(([m, w]) => { tone(N(m), 1.9, 'triangle', .06, w); tone(N(m) * 2, .9, 'sine', .012, w); });
+      [[45, 0], [41, 2.2], [43, 4.0], [40, 5.3], [45, 6.8]].forEach(([m, w]) => { tone(N(m), 2.4, 'sine', .07, w); tone(N(m + 7), 2.0, 'triangle', .025, w + .2); });
+    },
     fire: () => { tone(110, .6, 'sawtooth', .05, 0, 2.2); tone(220, .4, 'square', .03, .05, 1.8); },
     arrow: () => { tone(2400, .22, 'sine', .05, 0, .25); tone(1800, .1, 'triangle', .03, .04, .5); },
     jyu: () => { tone(3000, .25, 'sawtooth', .02, 0, .3); },
@@ -156,6 +174,12 @@
     hit: k => { tone(k === 'duck' ? 700 : 1200, .08, 'square', .06); tone(k === 'duck' ? 500 : 900, .25, 'triangle', .06, .06, .5); if (k !== 'duck') tone(200, .9, 'sawtooth', .04, .2, .3); },
     chime: () => [523, 587, 659, 784, 659, 587, 523, 392].forEach((f, i) => tone(f, .7, 'sine', .06, i * .45)),
   };
+  // 激アツ演出のための状態：stopT＝一瞬止める秒数、beatH＝鼓動、skipFx＝長い演出をタップでとばす
+  let stopT = 0, beatH = 0, skipFx = null;
+  const startBeat = () => { if (!beatH) { SFX.beat(); beatH = setInterval(SFX.beat, 640); } };
+  const stopBeat = () => { clearInterval(beatH); beatH = 0; };
+  const TIER = [null, 'blue', 'green', 'red', 'gold', 'rainbow'];
+  const tierOf = n => n >= 20 ? 5 : n >= 15 ? 4 : n >= 10 ? 3 : n >= 8 ? 2 : n >= 5 ? 1 : 0;
 
   // ---- 物理（描画なしでも回せる）----
   function launch(key, elevDeg, power, wind, focus = 0) {
@@ -253,7 +277,7 @@
     if (S.n === S.heartAt && !S.heart) c[1] = 'heart';
     if (Math.random() < (boost ? RATE.boost : RATE.base)) c[2] = 'senbei';
     S.choices = c;
-    if (c.includes('senbei')) { S.senbei++; say(LINES.senbei, 'shock'); SFX.awake(); }
+    if (c.includes('senbei')) { S.senbei++; S.reveal = true; } // 出たことは、予告演出のあとで知らせる
   }
 
   // ---- 画面：タイトル ----
@@ -278,11 +302,13 @@
         </div>
         <button class="btn main wide" id="go">川原へ行く</button>
         <div class="best">${best() ? `これまでの最高：合計 ${best().toLocaleString()} 段` : 'まだ記録はありません'}</div>
+        <div class="row calmrow"><button class="btn sub" id="calmB">${HYPE.calm ? '演出：ひかえめ' : '演出：激アツ'}</button></div>
         <a class="plink" href="privacy.html" target="_blank" rel="noopener">プライバシーと広告について</a>
         ${INAPP() ? '<div class="row"><button class="btn sub" id="shop">広告を消す</button></div>' : ''}
       </div>`;
     document.getElementById('go').onclick = () => { SFX.tap(); newGame(); game(); };
     const shopB = document.getElementById('shop'); if (shopB) shopB.onclick = adShop;
+    document.getElementById('calmB').onclick = e => { HYPE.calm = !HYPE.calm; e.currentTarget.textContent = HYPE.calm ? '演出：ひかえめ' : '演出：激アツ'; SFX.tap(); };
   }
   function heroSVG() {
     return `
@@ -316,6 +342,7 @@
       </div>
       <div class="panel" id="panel"></div>`;
     cv = document.getElementById('cv'); ctx = cv.getContext('2d');
+    HYPE.attach(document.querySelector('.stage'));
     document.getElementById('mute').onclick = e => {
       muted = !muted; localStorage.setItem('mizukiri_mute', muted ? '1' : '0'); e.currentTarget.textContent = muted ? '🔇' : '🔊';
     };
@@ -333,16 +360,16 @@
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   }
-  function stop() { cancelAnimationFrame(raf); raf = 0; window.onresize = null; cv = null; }
+  function stop() { stopBeat(); skipFx = null; cancelAnimationFrame(raf); raf = 0; window.onresize = null; cv = null; }
   function say(t, face = 'normal') {
     const el = document.getElementById('say'); if (!el) return;
     el.textContent = t.replace('{g}', S ? S.genBest : 23);
     document.getElementById('gface').innerHTML = ART.genFace(face);
     document.getElementById('bub').classList.remove('hide');
   }
-  function bigText(t, ms = 900) {
+  function bigText(t, ms = 900, cls = '') {
     const el = document.getElementById('big'); if (!el) return;
-    el.textContent = t; el.classList.remove('hide');
+    el.textContent = t; el.className = 'big' + (cls ? ' ' + cls : '');
     clearTimeout(bigText.h); bigText.h = setTimeout(() => el.classList.add('hide'), ms);
   }
   function hud() {
@@ -356,6 +383,7 @@
 
   function nextThrow() {
     F = null; aim = null; fx = []; ripples = []; cam.x = -4.6;
+    stopT = 0; stopBeat(); skipFx = null; HYPE.clear();
     pose = { me: 'idle', meT: 0, gen: 'sit', hat: null };
     S.wind = +((Math.random() - .5) * 4).toFixed(1);
     S.duck = Math.random() < .35 ? { x: 8 + Math.random() * 24, dived: false, dt: 0, bob: Math.random() * 6 } : null;
@@ -383,12 +411,13 @@
     return `<svg viewBox="0 0 90 48" aria-hidden="true">${P[k]}</svg>`;
   }
   function showPick() {
+    if (S.reveal) { S.reveal = false; yokoku(); return; }
     mode = 'pick';
     const p = document.getElementById('panel');
     const canAd = AD.on && S.ads < ADS_MAX && !S.choices.includes('senbei');
     p.innerHTML = `<p class="msg">足もとの石を、1つ拾う。</p>
       <div class="stones">${S.choices.map((k, i) => `
-        <button class="stone ${k === 'heart' ? 'heart' : k === 'senbei' ? 'legend' : STONES[k].say ? 'funny' : ''}" data-i="${i}">${stoneSVG(k)}<span class="nm">${STONES[k].n}</span><span class="ht">${STONES[k].ht}</span></button>`).join('')}
+        <button class="stone ${k === 'heart' ? 'heart' : k === 'senbei' ? 'legend reveal' : STONES[k].say ? 'funny' : ''}" data-i="${i}">${stoneSVG(k)}<span class="nm">${STONES[k].n}</span><span class="ht">${STONES[k].ht}</span></button>`).join('')}
       </div>
       ${canAd ? `<div class="row adrow"><button class="btn sub" id="adB">広告を見て、川原をよく探す</button></div>
         <p class="adnote">せんべい石の出やすさ ${Math.round(RATE.base * 100)}% → ${Math.round(RATE.boost * 100)}%（あと${ADS_MAX - S.ads}回）</p>` : ''}`;
@@ -436,6 +465,7 @@
   // ---- 入力（引いて、はなす）----
   function pt(e) { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
   function down(e) {
+    if (skipFx && (mode === 'yokoku' || mode === 'prelegend')) { skipFx(); return; }
     if (mode !== 'aim') return;
     cv.setPointerCapture(e.pointerId);
     hold = pt(e); aim = { elev: 0, power: 0, focus: 0, mv: 0, still: 0, zt: '', zu: 0, last: hold, step: 0, calm: false }; SFX.grab();
@@ -459,9 +489,17 @@
   function throwIt() {
     F = launch(S.cur, aim.elev, aim.power, S.wind, aim.focus || 0);
     F.duck = S.duck; F.sky = skyTarget(F);
-    if (F.form) { // 火の玉・矢になった
-      F.form === 'fire' ? SFX.fire() : SFX.arrow();
-      setTimeout(() => { bigText(F.form === 'fire' ? '火の玉！' : 'アロー！', 1000); say(pick(LINES.form[F.form]), 'shock'); pose.gen = 'lean'; }, 60);
+    HYPE.frame(null); HYPE.motes(null);
+    if (F.form) { // 火の玉・矢になった：一瞬止めて、ためて、一気に放つ
+      const fire = F.form === 'fire', fF = F;
+      stopT = .5; SFX.charge(); HYPE.dim(true, .5); HYPE.lines(520);
+      setTimeout(() => {
+        if (F !== fF) return;
+        HYPE.dim(false); HYPE.flash('white', 450); HYPE.shake(14, 650); HYPE.lines(900);
+        HYPE.kanji('激熱', fire ? 'fire' : 'rainbow', 1700);
+        fire ? SFX.fire() : SFX.arrow(); SFX.release();
+        bigText(fire ? '火の玉！' : 'アロー！', 1100); say(pick(LINES.form[F.form]), 'shock'); pose.gen = 'lean';
+      }, 500);
     }
     aim = null; mode = 'fly'; SFX.swish();
     document.getElementById('panel').innerHTML = `<p class="msg">……</p>`;
@@ -544,11 +582,14 @@
     if (!cv) return;
     const dt = Math.min(.05, (now - last) / 1000); last = now;
     if (mode === 'legend') { legendTick(dt, now / 1000); raf = requestAnimationFrame(loop); return; }
+    let pdt = dt; // 激アツの瞬間は、物理だけ一瞬止める
+    if (stopT > 0) { stopT -= dt; pdt = 0; }
     if (F && !F.done) {
-      const n = Math.ceil(dt * 240);
-      for (let i = 0; i < n; i++) step(F, dt / n);
+      const n = Math.ceil(pdt * 240);
+      for (let i = 0; i < n; i++) step(F, pdt / n);
       for (const ev of F.ev.splice(0)) onEvent(ev);
-      if (F.done && F.result === 'legend') startLegend();
+      if (F.done) stopBeat();
+      if (F.done && F.result === 'legend') preLegend();
       else if (F.done && F.result === 'hit') { // 空の演出は、絵が最後まで進んでから結果を出す（遅い端末でも途中で切らない）
         const fF = F, end = F.sky.gulp ? 4.1 : 4.0, t0 = performance.now();
         const wait = () => { if (mode !== 'fly' || F !== fF) return; if ((fF.sky.u || 0) >= end || performance.now() - t0 > 9000) finish(); else setTimeout(wait, 150); };
@@ -558,14 +599,14 @@
     }
     if (aim && hold && mode === 'aim') focusTick(dt);
     if (S.duck && S.duck.dived) S.duck.dt += dt;
-    if (F && F.sky && F.sky.hitT) F.sky.u = (F.sky.u || 0) + dt;
+    if (F && F.sky && F.sky.hitT) F.sky.u = (F.sky.u || 0) + pdt;
     if (pose.hat) { const h = pose.hat; h.vy -= G * dt * .5; h.x += h.vx * dt; h.y += h.vy * dt; h.r += dt * 6; if (h.y < .3) { h.y = .3; h.vx = 0; h.vy = 0; h.r = 0; } }
     ripples = ripples.filter(r => (r.t += dt) < 2.4);
     steam = steam.filter(q => (q.t += dt) < 1.4);
     fx = fx.filter(p => { p.t += dt; p.vy -= G * dt; p.x += p.vx * dt; p.y += p.vy * dt; return p.y > -0.1 && p.t < 2; });
     // カメラ
     const viewM = W / scale();
-    const tx = F && mode === 'fly' ? clamp(F.x - viewM * .4, -4.6, BANK + 4 - viewM) : -4.6; // 結果が出たら川原へもどって、みんなの反応を見せる
+    const tx = F && (mode === 'fly' || mode === 'prelegend') ? clamp(F.x - viewM * .4, -4.6, BANK + 4 - viewM) : -4.6; // 結果が出たら川原へもどって、みんなの反応を見せる
     cam.x += (tx - cam.x) * Math.min(1, dt * (mode === 'fly' ? 5 : 2.5));
     draw(now / 1000);
     raf = requestAnimationFrame(loop);
@@ -576,14 +617,18 @@
     a.focus = clamp(a.focus + dt / 1.3 - m / (Math.min(W, H) * .22), 0, 1);
     if (a.zu > 0) a.zu -= dt;
     if (a.focus >= .99) a.still += dt; else a.still = Math.max(0, a.still - dt);
-    if (a.focus >= .9 && !a.calm) { a.calm = true; SFX.mushin(); } else if (a.focus < .8) a.calm = false;
+    if (a.focus >= .9 && !a.calm) { a.calm = true; SFX.mushin(); mushinFx(a); }
+    else if (a.focus < .8 && a.calm) { a.calm = false; HYPE.frame(null); HYPE.motes(null); }
     if (a.still > 1.1 && Math.random() < dt / 1.6) { // 雑念
       a.focus -= .6; a.still = 0; a.zt = pick(ZATSU); a.zu = 1.3; SFX.zatsu();
     }
   }
   function onEvent(ev) {
     if (ev.k === 'skip') {
-      ripples.push({ x: ev.x, t: 0 }); SFX.skip(ev.n); if (ev.n >= 5) bigText(`${ev.n}段`);
+      ripples.push({ x: ev.x, t: 0 }); SFX.skip(ev.n);
+      const tr = tierOf(ev.n);
+      if (ev.n >= 5) bigText(`${ev.n}段`, 900, 't' + tr);
+      if (F && tr > (F.tier || 0)) tierUp(tr);
       if (F && F.flame > 0) { // 火の玉は、はねるたびにジュッと小さくなる
         F.flame = Math.max(0, F.flame - .34); SFX.jyu(); for (let i = 0; i < 6; i++) steam.push({ x: ev.x + (Math.random() - .5) * .6, t: -i * .05, r: Math.random() });
         if (ev.n === 1 && ev.n < 5) bigText('ジュッ', 500);
@@ -609,11 +654,79 @@
     if (ev.k === 'duck') SFX.duck();
     if (ev.k === 'hit') {
       const k = F.sky.k; F.sky.hitT = F.t;
-      if (F.sky.gulp) { SFX.gulp(); bigText('ゴクン', 1300); say('の、飲んだ……！？', 'shock'); pose.gen = 'stand'; return; }
-      SFX.hit(k);
+      if (F.sky.gulp) { SFX.gulp(); skyHype(F.sky); bigText('ゴクン', 1300); say('の、飲んだ……！？', 'shock'); pose.gen = 'stand'; return; }
+      SFX.hit(k); skyHype(F.sky);
       bigText({ duck: 'ゴンッ', plane: 'カーン！', rocket: 'ガキーン！' }[k], 1300);
       say({ duck: 'あっ。', plane: 'お、おい……飛行機じゃぞ！？', rocket: 'ロ、ロケット！？' }[k], 'shock'); pose.gen = 'stand';
     }
+  }
+
+  // ---- 激アツ演出（場面ごと）----
+  // 泣かせる系（舞う光・切ない旋律・回想）は、ときどきだけ混ぜる
+  const MEMO = {
+    senbei: ['わしも一度だけ、あの石を拾うたことがある。……40年前の、ちょうどこんな夕方じゃった。', '投げられんかったんじゃ。もったいのうてな。あの石は、まだ机の引き出しにある。'],
+    moon: ['子どものころ、じいさんが言うとった。「22.6度で入れた石は、帰ってこん」……ほんまじゃったんか。', 'あの日わしは、角度を0.1度まちごうた。それから40年、毎日ここに来とる。'],
+  };
+  function mushinFx(a) {
+    HYPE.frame('gold');
+    if (a.cut) return; a.cut = true; // カットインは1投に1回
+    SFX.kyuin(); HYPE.flash('gold', 320);
+    if (Math.random() < .1) { // まれに、しずかな無心
+      HYPE.motes('light'); HYPE.cutin({ face: ART.soraHead('focus'), text: '無心', sub: '……川の音しか、聞こえない', kind: 'gold', ms: 1700 });
+    } else HYPE.cutin({ face: ART.soraHead('focus'), text: '無心', sub: pick(['いまなら、いける', '指先まで、しずか', '石と、ひとつになった']), kind: 'gold', ms: 1200 });
+  }
+  function tierUp(tr) {
+    F.tier = tr; const k = TIER[tr];
+    HYPE.frame(k); HYPE.flash(k, 260); HYPE.shake(2 + tr * 2, 300 + tr * 60); SFX.tierUp(tr);
+    if (tr >= 3) startBeat();
+    if (tr === 4) { HYPE.lines(800); HYPE.cutin({ face: ART.genFace('shock'), text: 'まさか', sub: 'ゲンさんが、立ち上がった', kind: 'red', ms: 1200 }); }
+    if (tr === 5) { HYPE.confetti(80); HYPE.belt('激アツ', '20段 突破'); }
+  }
+  function skyHype(sk) {
+    const fF = F; stopT = .32;
+    setTimeout(() => {
+      if (F !== fF) return;
+      HYPE.flash('white', 420); HYPE.shake(16, 700); HYPE.lines(1000); SFX.release();
+      HYPE.belt(sk.gulp ? 'ゴクン確定' : '確変突入', { duck: sk.gulp ? 'カモが、石を、飲んだ' : 'カモ 撃墜', plane: '飛行機 撃墜', rocket: 'ロケット 撃墜' }[sk.k], 1700, true); // 空の絵をかくさないよう、川の上に出す
+      HYPE.confetti(sk.k === 'rocket' ? 110 : 70);
+    }, 320);
+  }
+  // ⑤ せんべい石の予告：暗転 →「何かが来る」→（ときどき回想）→ 金の扉
+  function yokoku() {
+    mode = 'yokoku';
+    document.getElementById('panel').innerHTML = `<p class="msg">……</p><p class="adnote">画面をタップでとばす</p>`;
+    document.getElementById('bub').classList.add('hide');
+    const sad = Math.random() < .5, T = [];
+    const at = (ms, f) => T.push(setTimeout(() => { if (mode === 'yokoku') f(); }, ms));
+    const done = () => {
+      T.forEach(clearTimeout); skipFx = null; HYPE.clear();
+      HYPE.flash('gold', 500); SFX.awake(); showPick(); say(LINES.senbei, 'shock');
+    };
+    skipFx = done;
+    HYPE.dim(true, .78); tone(55, 2.2, 'sine', .07, 0, 1.2);
+    if (sad) { HYPE.motes('light'); SFX.piano(); }
+    at(900, () => HYPE.caption('……何かが、来る', 1900));
+    let t = 2900;
+    if (sad) { at(t, () => HYPE.memory({ face: ART.genFace('look'), who: 'ゲンさん', text: pick(MEMO.senbei), ms: 3400 })); t += 3500; }
+    at(t, () => { HYPE.dim(false); SFX.door(); HYPE.shake(6, 500); HYPE.doors(); });
+    at(t + 1500, done);
+  }
+  // ⑥ 月へ向かう直前：（ときどき雪と回想）→ ランプが1つずつ点く → 虹のフラッシュとファンファーレ
+  function preLegend() {
+    mode = 'prelegend'; stopBeat();
+    document.getElementById('panel').innerHTML = `<p class="msg">……石が、光っている。</p><p class="adnote">画面をタップでとばす</p>`;
+    const sad = Math.random() < .5, T = [];
+    const at = (ms, f) => T.push(setTimeout(() => { if (mode === 'prelegend') f(); }, ms));
+    const go = () => { T.forEach(clearTimeout); skipFx = null; HYPE.clear(); startLegend(); };
+    skipFx = go;
+    HYPE.dim(true, .55); HYPE.frame('rainbow');
+    let t = 300;
+    if (sad) { HYPE.motes('snow'); SFX.piano(); at(t, () => HYPE.memory({ face: ART.genFace('look'), who: 'ゲンさん', text: pick(MEMO.moon), ms: 3800 })); t += 3900; }
+    at(t, () => HYPE.lamps(['伝', '説', 'の', '一', '投'], 380, i => { SFX.lamp(i); HYPE.shake(3 + i, 200); }, () => {
+      HYPE.flash('rainbow', 800); HYPE.shake(20, 1000); HYPE.lines(1200); HYPE.confetti(130, 3000); SFX.fanfare();
+      HYPE.belt('月まで、確定', '何十年に一度の一投');
+    }));
+    at(t + 380 * 6 + 1700, go);
   }
 
   // ---- 空に投げたとき：カモ・飛行機・ロケットに当たる ----
@@ -988,6 +1101,11 @@
     aimState: () => aim && { focus: aim.focus, zt: aim.zt },
     next: () => document.getElementById('nx') && document.getElementById('nx').click(),
     legend: () => L && { i: L.i, c: L.c, t: L.t },
+    reveal: () => { S.reveal = true; showPick(); },
+    preLegend: () => { if (!F) return; F.done = true; F.result = 'legend'; F.skips = Math.max(F.skips, 14); preLegend(); },
+    tier: tr => { if (F) tierUp(tr); },
+    mushin: () => mushinFx({}),
+    skyHype: (k, gulp) => { if (F) skyHype({ k, gulp }); },
     jump: (i, u = .5) => { if (L) { L.i = i; L.st = LEGEND.STAGES[i].d * u; } },
     forceAwake: () => { if (F) { F.awake = true; F.q0 = 0; } },
     ff: () => { if (mode !== 'fly' || !F) return; while (!F.done) step(F, 1 / 240); for (const ev of F.ev.splice(0)) onEvent(ev); finish(); },

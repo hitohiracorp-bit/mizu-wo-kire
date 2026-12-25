@@ -255,6 +255,8 @@ const ART = (() => {
     prop: (k, v) => img('prop' + k + (v ? 1 : 0), () => PROPS[k](v)),
     genFace, FANS,
     soraSVG: p => sora(p).svg,
+    // カットイン用のソラの顔（顔だけを大きく）
+    soraHead: f => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 6 52 50" aria-hidden="true"><circle cx="42" cy="31" r="16" fill="${SK}" stroke="${OL}" stroke-width="2"/><path d="M27 36 Q23 15 42 14 Q54 14 57 21 Q47 19 41 25 Q35 31 35 40 Q30 41 27 36Z" fill="#3B2A20"/><ellipse cx="35" cy="33" rx="3" ry="3.6" fill="${SK2}" stroke="${OL}" stroke-width="1.4"/><path d="M27 24 Q29 9 44 10 Q57 11 58 22 Q42 19 27 24Z" fill="#D9453B" stroke="${OL}" stroke-width="2"/><path d="M29 22 L13 25 Q12 29 30 27Z" fill="#B8352D" stroke="${OL}" stroke-width="1.8"/>${soraFace(f)}</svg>`,
     genSVG: p => gen(p).svg,
     warm() {
       Object.keys(SORA).forEach(p => this.sora(p)); Object.keys(GEN).forEach(p => this.gen(p));

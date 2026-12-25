@@ -102,3 +102,125 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .fake button { min-height: 44px; padding: 0 20px; border-radius: 999px; background: #fff; color: #2B2620; }
 .stone.funny { border-color: #C9B48A; background: #FFFCF3; }
 .plink { display: inline-block; margin-top: 10px; padding: 10px 4px; font-size: 13px; color: var(--sub); }
+
+/* ---- 激アツ演出（hype.js） ---- */
+.hylayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 6; }
+.hy { position: absolute; inset: 0; }
+.stage.shake { animation: hyShake var(--shms, .42s) linear; }
+@keyframes hyShake {
+  0%, 100% { transform: none; }
+  10% { transform: translate(calc(var(--sh) * -1), calc(var(--sh) * .6)); }
+  20% { transform: translate(var(--sh), calc(var(--sh) * -.8)); }
+  35% { transform: translate(calc(var(--sh) * -.7), calc(var(--sh) * -.4)); }
+  50% { transform: translate(calc(var(--sh) * .6), calc(var(--sh) * .5)); }
+  70% { transform: translate(calc(var(--sh) * -.3), calc(var(--sh) * .2)); }
+  85% { transform: translate(calc(var(--sh) * .15), 0); }
+}
+@keyframes hyFade { 0% { opacity: .95; } 100% { opacity: 0; } }
+@keyframes hyHue { to { filter: hue-rotate(360deg); } }
+@keyframes hyRain { to { background-position: 200% 0; } }
+.flash { animation: hyFade var(--ms) ease-out forwards; }
+.flash.white { background: #fff; }
+.flash.gold { background: radial-gradient(circle, #FFF6C8, #FFC93B 70%); }
+.flash.red { background: #FF2A2A; }
+.flash.blue { background: #3BA7FF; } .flash.green { background: #39D46A; }
+.flash.rainbow { background: linear-gradient(120deg, #FF3B3B, #FF9F1C, #FFE53B, #3BE36A, #3BC8FF, #7A5BFF, #FF4FD8); }
+.calm .flash { animation-name: hyFadeSoft; }
+@keyframes hyFadeSoft { 0% { opacity: .18; } 100% { opacity: 0; } }
+.lines { background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,.9) 0 1deg, transparent 1deg 5deg);
+  -webkit-mask-image: radial-gradient(circle, transparent 30%, #000 72%); mask-image: radial-gradient(circle, transparent 30%, #000 72%);
+  animation: hyLines .1s steps(2) infinite, hyFade var(--ms) ease-in forwards; }
+@keyframes hyLines { to { transform: rotate(3deg); } }
+.calm .lines { display: none; }
+/* 虹色の文字 */
+.rb { background: linear-gradient(90deg, #FF3B3B, #FF9F1C, #FFE53B, #3BE36A, #3BC8FF, #7A5BFF, #FF4FD8, #FF3B3B); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: hyRain .7s linear infinite; }
+/* カットイン */
+.cutin .band { position: absolute; left: -8%; right: -8%; top: 36%; height: clamp(86px, 22vh, 160px); display: flex; align-items: center; justify-content: center; gap: clamp(10px, 3vw, 28px);
+  border-top: 4px solid #FFF3A0; border-bottom: 4px solid #FFF3A0; box-shadow: 0 0 30px rgba(255,200,60,.8);
+  animation: hyCut var(--ms) cubic-bezier(.2,.9,.3,1) forwards; }
+.cutin.gold .band { background: linear-gradient(90deg, #1A0A00, #7A4A00 25%, #F2C14E 50%, #7A4A00 75%, #1A0A00); }
+.cutin.red .band { background: linear-gradient(90deg, #1A0000, #8A0000 25%, #FF3030 50%, #8A0000 75%, #1A0000); border-color: #FFD0D0; }
+.cutin .face { height: 92%; aspect-ratio: 1; border-radius: 50%; background: #FFF3D6; border: 3px solid #fff; overflow: hidden; }
+.cutin .face svg { width: 100%; height: 100%; display: block; }
+.cutin .tx { display: flex; flex-direction: column; color: #fff; }
+.cutin .tx b { font-size: clamp(38px, 10vw, 84px); font-weight: 900; line-height: 1; -webkit-text-stroke: 2px #3A1A00; letter-spacing: .06em; }
+.cutin .tx small { font-size: clamp(13px, 3.2vw, 20px); margin-top: 4px; text-shadow: 0 1px 2px #000; }
+@keyframes hyCut {
+  0% { transform: skewY(-7deg) translateX(-115%); }
+  12%, 84% { transform: skewY(-7deg) translateX(0); }
+  100% { transform: skewY(-7deg) translateX(115%); }
+}
+.calm .cutin .band { animation-name: hyCutSoft; }
+@keyframes hyCutSoft { 0% { opacity: 0; transform: skewY(-7deg); } 12%, 84% { opacity: 1; transform: skewY(-7deg); } 100% { opacity: 0; transform: skewY(-7deg); } }
+/* 縦の大文字 */
+.kanji { display: flex; align-items: center; justify-content: flex-end; padding-right: 4%; }
+.kanji b { writing-mode: vertical-rl; font-size: clamp(64px, 17vh, 170px); font-weight: 900; line-height: 1; letter-spacing: .04em;
+  filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 14px rgba(255,220,120,.9)); animation: hySlam var(--ms) cubic-bezier(.2,1.4,.4,1) forwards; }
+.kanji.rainbow b { background: linear-gradient(180deg, #FF3B3B, #FF9F1C, #FFE53B, #3BE36A, #3BC8FF, #7A5BFF, #FF3B3B); background-size: 100% 200%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: hySlam var(--ms) cubic-bezier(.2,1.4,.4,1) forwards, hyRainV .5s linear infinite; }
+.kanji.fire b { background: linear-gradient(180deg, #FFF6A0, #FFB000 40%, #FF2A00); -webkit-background-clip: text; background-clip: text; color: transparent; }
+@keyframes hyRainV { to { background-position: 0 200%; } }
+@keyframes hySlam { 0% { transform: scale(3.2); opacity: 0; } 12% { transform: scale(.92); opacity: 1; } 20% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; transform: scale(1.06); } }
+.calm .kanji b { animation-name: hyFadeHold; }
+@keyframes hyFadeHold { 0% { opacity: 0; } 12%, 85% { opacity: 1; } 100% { opacity: 0; } }
+/* 帯 */
+.belt { inset: auto 0 auto 0; top: 18%; height: clamp(62px, 14vh, 110px); display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: repeating-linear-gradient(-45deg, #C80000 0 18px, #FF2A2A 18px 36px); border-top: 5px solid #FFD447; border-bottom: 5px solid #FFD447;
+  box-shadow: 0 0 34px rgba(255,60,60,.9); animation: hyBelt var(--ms) ease forwards; }
+.belt b { font-size: clamp(32px, 9vw, 72px); font-weight: 900; line-height: 1; color: #FFF3A0; -webkit-text-stroke: 2px #5A0000; letter-spacing: .1em; }
+.belt small { color: #fff; font-size: clamp(12px, 3vw, 18px); font-weight: 700; margin-top: 2px; }
+@keyframes hyBelt { 0% { transform: scaleY(0); } 8%, 88% { transform: scaleY(1); } 100% { transform: scaleY(0); } }
+/* 光る枠 */
+.frame { --fc: #FFC93B; box-shadow: inset 0 0 0 4px var(--fc), inset 0 0 34px 10px var(--fc); animation: hyPulse .55s ease-in-out infinite alternate; }
+.frame.blue { --fc: #3BA7FF; } .frame.green { --fc: #39D46A; } .frame.red { --fc: #FF2A2A; } .frame.gold { --fc: #FFC93B; }
+.frame.rainbow { --fc: #FF3B3B; animation: hyPulse .4s ease-in-out infinite alternate, hyHue .9s linear infinite; }
+@keyframes hyPulse { from { opacity: .45; } to { opacity: 1; } }
+.calm .frame { animation: none; opacity: .7; }
+/* 紙吹雪 */
+.confetti i { position: absolute; top: -6%; width: 9px; height: 13px; border-radius: 2px; animation-name: hyFall; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes hyFall { to { top: 106%; transform: translateX(var(--dx)) rotate(var(--r)); } }
+/* 舞う光・雪 */
+.motes { transition: opacity .9s; }
+.motes.out { opacity: 0; }
+.motes i { position: absolute; top: -4%; border-radius: 50%; animation-name: hyDrift; animation-timing-function: linear; animation-iteration-count: infinite; }
+.motes.snow i { background: radial-gradient(circle, #fff 30%, rgba(255,255,255,0) 70%); }
+.motes.light i { background: radial-gradient(circle, #FFF8D0 20%, rgba(255,210,110,.6) 45%, rgba(255,210,110,0) 70%); }
+@keyframes hyDrift { 0% { top: -4%; transform: translateX(0); } 50% { transform: translateX(var(--dx)); } 100% { top: 104%; transform: translateX(0); } }
+/* 暗転 */
+.dim { background: rgba(6, 8, 22, var(--a, .6)); opacity: 0; transition: opacity .6s; }
+.dim.on { opacity: 1; }
+.cap { display: flex; align-items: center; justify-content: center; }
+.cap span { color: #fff; font-size: clamp(20px, 5vw, 34px); letter-spacing: .3em; text-shadow: 0 0 12px rgba(255,255,255,.6); animation: hyFadeHold var(--ms) ease forwards; }
+/* 金の扉 */
+.doors { display: flex; }
+.doors i { flex: 1; display: flex; align-items: center; background: linear-gradient(90deg, #6B4A00, #F2C14E 35%, #FFF3C0 50%, #F2C14E 65%, #6B4A00); border: 2px solid #3A2600;
+  transition: transform .95s cubic-bezier(.7,0,.3,1); }
+.doors i:first-child { justify-content: flex-end; } .doors i:last-child { justify-content: flex-start; }
+.doors span { writing-mode: vertical-rl; font-style: normal; font-size: clamp(22px, 6vw, 44px); font-weight: 900; color: #5A3A00; padding: 0 6%; letter-spacing: .2em; }
+.doors.open i:first-child { transform: translateX(-102%); } .doors.open i:last-child { transform: translateX(102%); }
+/* ランプ */
+.lamps { inset: auto 0 auto 0; top: 52%; display: flex; justify-content: center; gap: clamp(6px, 1.6vw, 16px); }
+.lamps span { width: clamp(50px, 13vw, 100px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: #23232E; border: 3px solid #555;
+  color: #5A5A66; font-size: clamp(26px, 7vw, 56px); font-weight: 900; transition: all .2s; }
+.lamps span.on { background: radial-gradient(circle, #FFF6C0, #FFB000 60%, #A05A00); color: #7A1A00; border-color: #FFF3A0; box-shadow: 0 0 26px #FFC93B; transform: scale(1.12); }
+.lamps.all span { animation: hyHue .8s linear infinite; transform: scale(1.18); }
+.calm .lamps.all span { animation: none; }
+/* 回想 */
+.mem { display: flex; align-items: center; justify-content: center; animation: hyMem var(--ms) ease forwards; }
+.mem .card { width: min(88%, 560px); display: flex; gap: 14px; align-items: center; padding: 16px 18px; border-radius: 22px; background: rgba(250,238,214,.94);
+  box-shadow: 0 0 60px 34px rgba(255,248,230,.8); filter: sepia(.55); }
+.mem .face { flex: 0 0 auto; width: clamp(56px, 15vw, 86px); height: clamp(64px, 17vw, 98px); }
+.mem .face svg { width: 100%; height: 100%; }
+.mem small { display: block; color: #8A7456; font-size: 12px; letter-spacing: .3em; }
+.mem b { color: #9A5A2A; }
+.mem p { margin: 4px 0 0; font-size: clamp(14px, 3.6vw, 17px); line-height: 1.8; color: #3A3026; }
+@keyframes hyMem { 0% { opacity: 0; filter: blur(8px); transform: scale(1.04); } 16% { opacity: 1; filter: blur(0); transform: scale(1); } 84% { opacity: 1; filter: blur(0); } 100% { opacity: 0; filter: blur(6px); } }
+/* 段数の文字の色（保留の色上がり） */
+.big.t1 { color: #9AD8FF; } .big.t2 { color: #8FF0A8; } .big.t3 { color: #FF6A6A; -webkit-text-stroke: 1px #fff; } .big.t4 { color: #FFD447; -webkit-text-stroke: 1px #7A4A00; }
+.big.t5 { background: linear-gradient(90deg, #FF3B3B, #FF9F1C, #FFE53B, #3BE36A, #3BC8FF, #7A5BFF, #FF3B3B); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: hyRain .6s linear infinite; text-shadow: none; filter: drop-shadow(0 2px 0 rgba(0,0,0,.4)); }
+.big { z-index: 7; }
+.stone.reveal { animation: hyGlow .7s ease-in-out infinite alternate; }
+@keyframes hyGlow { from { box-shadow: 0 0 0 3px rgba(242,193,78,.4); } to { box-shadow: 0 0 0 5px #FFD447, 0 0 22px 6px rgba(255,200,60,.9); } }
+.calmrow { font-size: 13px; color: var(--sub); }
+.belt.low { top: 62%; }
